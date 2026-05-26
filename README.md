@@ -8,7 +8,7 @@
 - 题目分析页：科目选择、题目输入、学生答案 / 卡住点输入、开始诊断
 - 学习报告页：本题考点、概念讲解、解题步骤、错因诊断、同类训练、复习建议
 - Mock 模式：没有 API Key 也能生成示例报告
-- DeepSeek、Kimi / Moonshot、OpenAI 模式：具备真实 API 接入结构
+- DeepSeek、Kimi / Moonshot、OpenAI、BestOpenAPI：具备真实 API 接入结构
 - 通义千问、豆包、智谱、腾讯混元、Claude、Gemini：已创建 provider，暂为预留接口
 - 后端 API：`POST /api/diagnose`
 - 多智能体 prompts：物理和化学分别维护
@@ -20,6 +20,7 @@ mock
 deepseek
 kimi
 openai
+bestopenapi
 qwen
 doubao
 zhipu
@@ -63,6 +64,19 @@ AI_PROVIDER=openai
 OPENAI_API_KEY=你的 OpenAI API Key
 OPENAI_BASE_URL=https://api.openai.com/v1
 OPENAI_MODEL=gpt-4.1-mini
+```
+
+## BestOpenAPI
+
+文档确认支持 `POST /v1/chat/completions`，鉴权为 `Authorization: Bearer API_KEY`，请求体包含 `model`、`messages`，返回格式包含 `choices[0].message.content`，可以按 OpenAI-compatible 接入。
+
+公开文档页只展示接口路径，没有展示完整 Base URL，因此必须在部署环境里配置 `BESTOPENAPI_BASE_URL`。
+
+```txt
+AI_PROVIDER=bestopenapi
+BESTOPENAPI_API_KEY=你的 BestOpenAPI API Key
+BESTOPENAPI_BASE_URL=服务商提供的完整 Base URL
+BESTOPENAPI_MODEL=claude-sonnet-4-6
 ```
 
 ## 预留 Provider
