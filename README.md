@@ -5,64 +5,111 @@
 ## 已实现功能
 
 - 首页：物理陪练、化学陪练两个入口
-- 物理 / 化学直达页：`/physics`、`/chemistry`
 - 题目分析页：科目选择、题目输入、学生答案 / 卡住点输入、开始诊断
 - 学习报告页：本题考点、概念讲解、解题步骤、错因诊断、同类训练、复习建议
-- 同类训练答案默认折叠
 - Mock 模式：没有 API Key 也能生成示例报告
+- DeepSeek、Kimi / Moonshot、OpenAI 模式：具备真实 API 接入结构
+- 通义千问、豆包、智谱、腾讯混元、Claude、Gemini：已创建 provider，暂为预留接口
 - 后端 API：`POST /api/diagnose`
-- 模型适配层：默认 Mock，预留 DeepSeek、通义千问、OpenAI、Claude、Gemini
 - 多智能体 prompts：物理和化学分别维护
 
-## 不需要本地 Node
-
-如果你的电脑没有 Node 环境，可以直接把项目上传到 GitHub，再交给 Vercel 云端自动安装依赖、构建和部署。
-
-详细步骤见：
+## AI_PROVIDER 支持值
 
 ```txt
-DEPLOYMENT.md
+mock
+deepseek
+kimi
+openai
+qwen
+doubao
+zhipu
+hunyuan
+claude
+gemini
 ```
 
-## 预览流程
-
-1. 进入首页
-2. 点击“物理陪练”或“化学陪练”
-3. 粘贴题目，填写自己的答案或卡住点
-4. 点击“开始诊断”
-5. 查看卡片式学习报告
-
-## 配置 API Key
-
-复制环境变量示例：
-
-```bash
-cp .env.example .env.local
-```
-
-MVP 默认：
+## Mock
 
 ```txt
 AI_PROVIDER=mock
 ```
 
-后续接入真实模型时，将 `AI_PROVIDER` 改为对应 provider，并填写后端环境变量。API Key 只放在 `.env.local` 或部署平台环境变量中，不会暴露到前端。
+## DeepSeek
+
+```txt
+AI_PROVIDER=deepseek
+DEEPSEEK_API_KEY=你的 DeepSeek API Key
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-chat
+```
+
+## Kimi / Moonshot
+
+没有 `KIMI_API_KEY` 时会自动 fallback 到 Mock。
+
+```txt
+AI_PROVIDER=kimi
+KIMI_API_KEY=你的 Moonshot API Key
+KIMI_BASE_URL=https://api.moonshot.cn/v1
+KIMI_MODEL=moonshot-v1-8k
+```
+
+## OpenAI
+
+模型名不写死，后续可以配置 GPT-5.5 或其他 OpenAI 模型。
+
+```txt
+AI_PROVIDER=openai
+OPENAI_API_KEY=你的 OpenAI API Key
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_MODEL=gpt-4.1-mini
+```
+
+## 预留 Provider
+
+这些 provider 文件已创建，当前会返回“该模型接口已预留，尚未接入真实 API。”类提示。
+
+```txt
+AI_PROVIDER=qwen
+QWEN_API_KEY=
+QWEN_BASE_URL=
+QWEN_MODEL=
+
+AI_PROVIDER=doubao
+DOUBAO_API_KEY=
+DOUBAO_BASE_URL=
+DOUBAO_MODEL=
+
+AI_PROVIDER=zhipu
+ZHIPU_API_KEY=
+ZHIPU_BASE_URL=
+ZHIPU_MODEL=
+
+AI_PROVIDER=hunyuan
+HUNYUAN_API_KEY=
+HUNYUAN_BASE_URL=
+HUNYUAN_MODEL=
+
+AI_PROVIDER=claude
+ANTHROPIC_API_KEY=
+
+AI_PROVIDER=gemini
+GEMINI_API_KEY=
+```
+
+API Key 只放在 `.env.local` 或 Vercel 环境变量中，不会暴露到前端。
+
+## 不需要本地 Node
+
+如果电脑没有 Node 环境，可以直接把项目推送到 GitHub，再交给 Vercel 云端自动安装依赖、构建和部署。
 
 ## 部署到 Vercel
 
 1. 将项目推送到 GitHub
 2. 在 Vercel 新建项目并导入仓库
 3. Framework Preset 选择 Next.js
-4. Vercel 会自动执行安装和构建
-5. 环境变量里添加：
-
-```txt
-AI_PROVIDER=mock
-```
-
-如接入真实模型，再添加对应 API Key。API Key 只配置在 Vercel 环境变量中。
-
-6. 点击 Deploy
+4. 配置所需环境变量
+5. 点击 Deploy 或重新部署
 
 ## 目录说明
 
