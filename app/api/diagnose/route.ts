@@ -10,7 +10,8 @@ export async function POST(request: Request) {
       subject: body.subject,
       chapter: body.chapter,
       question: body.question,
-      studentAnswer: body.studentAnswer
+      studentAnswer: body.studentAnswer,
+      stuckPoint: body.stuckPoint
     });
 
     return NextResponse.json({ success: true, report });
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "诊断失败，请稍后重试"
+        message: error instanceof Error ? error.message : "错题诊断失败，请稍后重试"
       },
       { status: 400 }
     );
