@@ -5,6 +5,7 @@ export type DiagnosisInput = {
   chapter?: string;
   question: string;
   studentAnswer?: string;
+  stuckPoint?: string;
 };
 
 export type StudyReport = {
@@ -32,6 +33,7 @@ export type StudyReport = {
     fixMethod: string;
   };
   practiceQuestions: Array<{
+    type?: "基础巩固题" | "变式训练题" | "易错陷阱题" | string;
     question: string;
     hint: string;
     answer: string;
@@ -41,5 +43,6 @@ export type StudyReport = {
     weakPoint: string;
     nextStep: string;
     trainingDirection: string;
+    parentSummary?: string;
   };
 };
