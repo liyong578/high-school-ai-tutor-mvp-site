@@ -1,3 +1,4 @@
+import { bestOpenApiProvider } from "@/lib/model/providers/bestopenapi";
 import type { DiagnosisInput, StudyReport } from "@/lib/types";
 import { claudeProvider } from "@/lib/model/providers/claude";
 import { deepseekProvider } from "@/lib/model/providers/deepseek";
@@ -15,6 +16,7 @@ export async function callModel(input: DiagnosisInput): Promise<StudyReport> {
 
   const providers = {
     mock: mockProvider,
+    bestopenapi: bestOpenApiProvider,
     deepseek: deepseekProvider,
     kimi: kimiProvider,
     openai: openaiProvider,
