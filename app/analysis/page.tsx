@@ -27,6 +27,7 @@ function AnalysisContent() {
   const [chapter, setChapter] = useState("不确定");
   const [question, setQuestion] = useState("");
   const [studentAnswer, setStudentAnswer] = useState("");
+  const [stuckPoint, setStuckPoint] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -34,8 +35,8 @@ function AnalysisContent() {
   const tips = useMemo(
     () =>
       subject === "physics"
-        ? ["写清研究对象", "标出已知量", "说出卡在哪一步"]
-        : ["写清反应条件", "标出离子或电极", "说出你混淆的地方"],
+        ? ["写清研究对象", "保留你当时的错误列式", "标出卡在受力、方向还是公式"]
+        : ["写清反应条件", "保留你当时的判断依据", "标出卡在平衡、电极还是方程式"],
     [subject]
   );
 
@@ -44,7 +45,7 @@ function AnalysisContent() {
     setError("");
 
     if (!question.trim()) {
-      setError("请先输入题目内容。");
+      setError("请先粘贴或输入你的错题。");
       return;
     }
 
@@ -53,18 +54,18 @@ function AnalysisContent() {
       const response = await fetch("/api/diagnose", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject, chapter, question, studentAnswer })
+        body: JSON.stringify({ subject, chapter, question, studentAnswer, stuckPoint })
       });
       const data = await response.json();
 
       if (!response.ok || !data.success) {
-        throw new Error(data.message || "诊断失败，请稍后重试。");
+        throw new Error(data.message || "错题诊断失败，请稍后重试。");
       }
 
       sessionStorage.setItem("latestStudyReport", JSON.stringify(data.report));
       router.push("/report");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "诊断失败，请稍后重试。");
+      setError(err instanceof Error ? err.message : "错题诊断失败，请稍后重试。");
     } finally {
       setLoading(false);
     }
@@ -76,11 +77,11 @@ function AnalysisContent() {
         <div className="topbar-inner">
           <Link className="brand" href="/">
             <span className="brand-mark">AI</span>
-            <span>高中物化 AI 学习陪练系统</span>
+            <span>高二物化错题陪练</span>
           </Link>
           <nav className="nav-links">
             <Link href="/">首页</Link>
-            <Link href="/report">学习报告</Link>
+            <Link href="/report">错题诊断报告</Link>
           </nav>
         </div>
       </header>
@@ -88,9 +89,9 @@ function AnalysisContent() {
       <div className="container">
         <div className="report-header">
           <div>
-            <p className="eyebrow">{subjectName} AI 陪练</p>
-            <h1>把题目和卡住点交给陪练系统。</h1>
-            <p className="lead">MVP 当前默认 Mock 模式，可直接生成示例学习报告。</p>
+            <p className="eyebrow">{subjectName}错题诊断</p>
+            <h1>把错题、当时的做法和卡住点都交给陪练系统。</h1>
+            <p className="lead">系统会先诊断错因，再讲概念、拆步骤，最后生成 3 道同类训练题。</p>
           </div>
         </div>
 
@@ -106,7 +107,7 @@ function AnalysisContent() {
               ))}
             </div>
             <div className="hint-box" style={{ marginTop: 18 }}>
-              不确定章节也可以提交。系统会先识别知识点，再生成诊断报告。
+              不确定章节也可以提交。系统会先识别“本题考什么”，再判断“你为什么会错”。
             </div>
           </aside>
 
@@ -138,30 +139,41 @@ function AnalysisContent() {
             </div>
 
             <div className="field">
-              <label htmlFor="question">题目输入框</label>
+              <label htmlFor="question">粘贴/输入你的错题</label>
               <textarea
                 className="textarea"
                 id="question"
-                placeholder="请粘贴题目内容。可以包含选项、图像描述、已知条件。"
+                placeholder="把题干、选项、图像文字描述、已知条件都粘贴进来。"
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
               />
             </div>
 
             <div className="field">
-              <label htmlFor="studentAnswer">学生答案 / 卡住点输入框</label>
+              <label htmlFor="studentAnswer">你当时是怎么做的？</label>
               <textarea
                 className="textarea"
                 id="studentAnswer"
-                placeholder="写下你的答案、错误思路，或者卡住的地方。"
+                placeholder="写下你当时的答案、列式、判断依据或错误思路。"
                 value={studentAnswer}
                 onChange={(event) => setStudentAnswer(event.target.value)}
               />
             </div>
 
+            <div className="field">
+              <label htmlFor="stuckPoint">你卡在哪一步？</label>
+              <textarea
+                className="textarea"
+                id="stuckPoint"
+                placeholder="例如：不知道选哪个公式、方向总判断反、平衡移动不会看条件。"
+                value={stuckPoint}
+                onChange={(event) => setStuckPoint(event.target.value)}
+              />
+            </div>
+
             {error ? <p className="mistake">{error}</p> : null}
             <button className="button" disabled={loading} type="submit">
-              {loading ? "正在诊断..." : "开始诊断"}
+              {loading ? "正在诊断错因..." : "开始错题诊断"}
             </button>
           </form>
         </section>
