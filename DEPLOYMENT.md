@@ -48,6 +48,17 @@ OPENAI_BASE_URL=https://api.openai.com/v1
 OPENAI_MODEL=gpt-4.1-mini
 ```
 
+BestOpenAPI：
+
+```txt
+AI_PROVIDER=bestopenapi
+BESTOPENAPI_API_KEY=你的 BestOpenAPI API Key
+BESTOPENAPI_BASE_URL=服务商提供的完整 Base URL
+BESTOPENAPI_MODEL=claude-sonnet-4-6
+```
+
+说明：BestOpenAPI 文档展示了 OpenAI-compatible 的 `POST /v1/chat/completions` 路径，但公开页面未展示完整 Base URL。请以服务商控制台或文档中给出的完整地址为准。
+
 ## 预留模型环境变量
 
 ```txt
@@ -84,6 +95,7 @@ GEMINI_API_KEY=
 - DeepSeek：已支持真实 API
 - Kimi / Moonshot：已支持真实 API，缺 Key 自动 fallback 到 Mock
 - OpenAI：已支持真实 API
+- BestOpenAPI：已支持 OpenAI-compatible 结构，需配置完整 Base URL
 - 通义千问：预留 provider，尚未接入真实调用
 - 豆包：预留 provider，尚未接入真实调用
 - 智谱：预留 provider，尚未接入真实调用
