@@ -12,10 +12,15 @@ type ImageToTextResult = {
 type ImageToTextInput = {
   imageDataUrl: string;
   mimeType: string;
+  imageByteSize: number;
 };
 
 const OCR_PLACEHOLDER_MESSAGE = "图片识别接口待接入，请先手动输入题目文字。";
 const OCR_FAILURE_MESSAGE = "图片识别失败，请重新上传清晰图片，或手动输入题目文字。";
+const OCR_VISION_UNSUPPORTED_MESSAGE = "当前视觉模型不支持图片输入，请更换支持 vision/image input 的模型。";
+const OCR_BASE_URL_MESSAGE = "请检查 BESTOPENAPI_BASE_URL。";
+const OCR_MODEL_MESSAGE = "请检查 BESTOPENAPI_VISION_MODEL。";
+const OCR_BASE64_UNSUPPORTED_MESSAGE = "当前平台不支持 base64 图片输入，需要换视觉模型或改用临时图片 URL。";
 
 const SYSTEM_PROMPT = `你是一个高中物理和化学题目图片识别助手。
 你的任务不是解题，而是从图片中准确提取题目内容。
@@ -49,7 +54,9 @@ D. ……
 export async function recognizeQuestionImage(input: ImageToTextInput): Promise<ImageToTextResult> {
   const provider = (process.env.OCR_PROVIDER || "placeholder").toLowerCase();
 
-  console.info("[OCR Vision] provider:", provider);
+  console.info("[OCR Vision] OCR_PROVIDER:", provider);
+  console.info("[OCR Vision] image mime type:", input.mimeType);
+  console.info("[OCR Vision] image size bytes:", input.imageByteSize);
 
   if (provider !== "bestopenapi") {
     return {
@@ -64,7 +71,7 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
   const baseUrl = process.env.BESTOPENAPI_BASE_URL;
   const model = process.env.BESTOPENAPI_VISION_MODEL;
 
-  console.info("[OCR BestOpenAPI] model:", model || "not configured");
+  console.info("[OCR BestOpenAPI] BESTOPENAPI_VISION_MODEL:", model || "not configured");
 
   if (!apiKey || !baseUrl || !model) {
     return {
@@ -103,8 +110,7 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
     ]
   };
 
-  console.info("[OCR BestOpenAPI] request url:", requestUrl);
-  console.info("[OCR BestOpenAPI] mime type:", input.mimeType);
+  console.info("[OCR BestOpenAPI] final request url:", requestUrl);
 
   try {
     const response = await fetch(requestUrl, {
@@ -117,8 +123,9 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
     });
 
     const responseText = await response.text();
-    console.info("[OCR BestOpenAPI] response status:", response.status);
-    console.info("[OCR BestOpenAPI] response text:", sanitizeLogText(responseText));
+    const safeResponseText = sanitizeLogText(responseText);
+    console.info("[OCR BestOpenAPI] upstream status:", response.status);
+    console.info("[OCR BestOpenAPI] upstream response text:", safeResponseText);
 
     if (!response.ok) {
       return {
@@ -127,7 +134,7 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
         subjectGuess: "unknown",
         provider: "bestopenapi",
         model,
-        message: OCR_FAILURE_MESSAGE
+        message: classifyUpstreamError(response.status, responseText)
       };
     }
 
@@ -135,6 +142,7 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
     const extractedText = normalizeExtractedText(rawContent);
 
     if (!extractedText) {
+      console.info("[OCR BestOpenAPI] parse failure: assistant content is empty or unsupported response shape.");
       return {
         success: false,
         extractedText: "",
@@ -153,7 +161,7 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
       model
     };
   } catch (error) {
-    console.error("[OCR BestOpenAPI] error:", error instanceof Error ? sanitizeLogText(error.message) : error);
+    console.error("[OCR BestOpenAPI] request error:", error instanceof Error ? sanitizeLogText(error.message) : error);
 
     return {
       success: false,
@@ -161,7 +169,7 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
       subjectGuess: "unknown",
       provider: "bestopenapi",
       model,
-      message: OCR_FAILURE_MESSAGE
+      message: OCR_BASE_URL_MESSAGE
     };
   }
 }
@@ -177,11 +185,33 @@ function buildBestOpenApiUrl(baseUrl: string) {
     return `${normalized}/chat/completions`;
   }
 
-  if (/\/v1\b/i.test(normalized)) {
-    return `${normalized}/chat/completions`;
+  return `${normalized}/v1/chat/completions`;
+}
+
+function classifyUpstreamError(status: number, responseText: string) {
+  const text = responseText.toLowerCase();
+
+  if (/base64|data url|data-url|data:image|invalid image_url|invalid image url|unsupported image url/.test(text)) {
+    return OCR_BASE64_UNSUPPORTED_MESSAGE;
   }
 
-  return `${normalized}/v1/chat/completions`;
+  if (/vision|image input|image_input|image-url|image_url|multimodal|multi-modal|modal|image.*not support|not support.*image|unsupported.*image|content.*image/.test(text)) {
+    return OCR_VISION_UNSUPPORTED_MESSAGE;
+  }
+
+  if (/model not found|invalid model|model.*not exist|model.*does not exist|no such model|unknown model|模型不存在|模型名/.test(text)) {
+    return OCR_MODEL_MESSAGE;
+  }
+
+  if (status === 404 || /not found|route|path|endpoint|cannot post|invalid url|404/.test(text)) {
+    return OCR_BASE_URL_MESSAGE;
+  }
+
+  if (status === 400 && /model|模型/.test(text)) {
+    return OCR_MODEL_MESSAGE;
+  }
+
+  return OCR_FAILURE_MESSAGE;
 }
 
 function extractAssistantContent(responseText: string) {
