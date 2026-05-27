@@ -5,27 +5,30 @@ type OpenAICompatibleOptions = {
   baseUrl: string;
   model: string;
   providerName: string;
+  jsonMode?: boolean;
 };
 
 export async function callOpenAICompatibleModel(
   input: DiagnosisInput,
   options: OpenAICompatibleOptions
 ): Promise<StudyReport> {
+  const requestBody = {
+    model: options.model,
+    temperature: 0.3,
+    ...(options.jsonMode === false ? {} : { response_format: { type: "json_object" } }),
+    messages: [
+      { role: "system", content: buildSystemPrompt(input) },
+      { role: "user", content: buildUserPrompt(input) }
+    ]
+  };
+
   const response = await fetch(`${options.baseUrl.replace(/\/$/, "")}/chat/completions`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${options.apiKey}`,
       "Content-Type": "application/json"
     },
-    body: JSON.stringify({
-      model: options.model,
-      temperature: 0.3,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: buildSystemPrompt(input) },
-        { role: "user", content: buildUserPrompt(input) }
-      ]
-    })
+    body: JSON.stringify(requestBody)
   });
 
   if (!response.ok) {
