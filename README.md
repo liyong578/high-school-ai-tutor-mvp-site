@@ -6,7 +6,7 @@
 
 - 首页：物理错题陪练、化学错题陪练两个入口
 - 题目分析页：科目选择、文字题目输入、学生当时做法、卡住点输入、开始错题诊断
-- 图片提交 MVP：支持上传题目图片、手机拍照或相册选择、图片预览、识别成可编辑文本后再诊断
+- 图片题目识别：支持上传 jpg / jpeg / png / webp，调用 BestOpenAPI 视觉模型识别成可编辑文本后再诊断
 - 错题诊断报告页：本题考什么、你为什么会错、概念怎么理解、正确解题路径、同类题训练、家长一句话报告
 - Mock 模式：没有 API Key 也能生成示例错题诊断报告
 - DeepSeek、Kimi / Moonshot、OpenAI、BestOpenAPI：具备真实 API 接入结构
@@ -14,17 +14,17 @@
 - 后端 API：`POST /api/diagnose`、`POST /api/ocr`
 - 多智能体 prompts：物理和化学分别维护
 
-## 图片识别当前状态
+## 图片识别配置
 
-第一版不会直接诊断图片，必须先把图片识别成可编辑文本。学生检查文字无误后，再点击“开始错题诊断”。
+图片不会被直接诊断，必须先识别成可编辑文本。学生检查文字无误后，再点击“开始错题诊断”。
 
-默认不配置视觉模型时，网站会支持图片上传和预览，并返回提示：
+`/api/ocr` 支持：
 
-```txt
-图片识别接口待接入，请先手动输入题目文字。
-```
+- 图片格式：jpg / jpeg / png / webp
+- 图片大小：5MB 以内
+- 图片处理：只在本次请求中转成 base64 data URL，不保存到公开目录，不写入 GitHub
 
-如果怪兽 API / BestOpenAPI 中有支持图片输入的视觉或多模态模型，可以在 Vercel 中配置：
+在 Vercel 中配置：
 
 ```txt
 OCR_PROVIDER=bestopenapi
@@ -33,7 +33,13 @@ BESTOPENAPI_BASE_URL=https://newapi.dkyx.cc/v1
 BESTOPENAPI_VISION_MODEL=支持图片输入的模型名
 ```
 
-图片不会永久公开保存，`/api/ocr` 只在本次请求中读取图片并转发给识别模型。
+`BESTOPENAPI_VISION_MODEL` 必须是怪兽 API 中支持图片输入、并兼容 OpenAI `image_url` 消息格式的视觉或多模态模型。
+
+未配置视觉模型时，网站不会崩溃，会返回：
+
+```txt
+图片识别接口待接入，请先手动输入题目文字。
+```
 
 ## AI_PROVIDER 支持值
 
@@ -57,38 +63,7 @@ gemini
 AI_PROVIDER=mock
 ```
 
-## DeepSeek
-
-```txt
-AI_PROVIDER=deepseek
-DEEPSEEK_API_KEY=你的 DeepSeek API Key
-DEEPSEEK_BASE_URL=https://api.deepseek.com
-DEEPSEEK_MODEL=deepseek-chat
-```
-
-## Kimi / Moonshot
-
-没有 `KIMI_API_KEY` 时会自动 fallback 到 Mock。
-
-```txt
-AI_PROVIDER=kimi
-KIMI_API_KEY=你的 Moonshot API Key
-KIMI_BASE_URL=https://api.moonshot.cn/v1
-KIMI_MODEL=moonshot-v1-8k
-```
-
-## OpenAI
-
-模型名不写死，后续可以配置 GPT-5.5 或其他 OpenAI 模型。
-
-```txt
-AI_PROVIDER=openai
-OPENAI_API_KEY=你的 OpenAI API Key
-OPENAI_BASE_URL=https://api.openai.com/v1
-OPENAI_MODEL=gpt-4.1-mini
-```
-
-## BestOpenAPI
+## BestOpenAPI 文字诊断
 
 ```txt
 AI_PROVIDER=bestopenapi
@@ -97,36 +72,23 @@ BESTOPENAPI_BASE_URL=服务商提供的完整 Base URL
 BESTOPENAPI_MODEL=支持 /v1/chat/completions 的模型名
 ```
 
-## 预留 Provider
-
-这些 provider 文件已创建，当前会返回“该模型接口已预留，尚未接入真实 API。”类提示。
+## 其他模型
 
 ```txt
-AI_PROVIDER=qwen
-QWEN_API_KEY=
-QWEN_BASE_URL=
-QWEN_MODEL=
+AI_PROVIDER=deepseek
+DEEPSEEK_API_KEY=你的 DeepSeek API Key
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-chat
 
-AI_PROVIDER=doubao
-DOUBAO_API_KEY=
-DOUBAO_BASE_URL=
-DOUBAO_MODEL=
+AI_PROVIDER=kimi
+KIMI_API_KEY=你的 Moonshot API Key
+KIMI_BASE_URL=https://api.moonshot.cn/v1
+KIMI_MODEL=moonshot-v1-8k
 
-AI_PROVIDER=zhipu
-ZHIPU_API_KEY=
-ZHIPU_BASE_URL=
-ZHIPU_MODEL=
-
-AI_PROVIDER=hunyuan
-HUNYUAN_API_KEY=
-HUNYUAN_BASE_URL=
-HUNYUAN_MODEL=
-
-AI_PROVIDER=claude
-ANTHROPIC_API_KEY=
-
-AI_PROVIDER=gemini
-GEMINI_API_KEY=
+AI_PROVIDER=openai
+OPENAI_API_KEY=你的 OpenAI API Key
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_MODEL=gpt-4.1-mini
 ```
 
 API Key 只放在 `.env.local` 或 Vercel 环境变量中，不会暴露到前端。
