@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { mockReport } from "@/lib/mockReport";
-import type { StudyReport } from "@/lib/types";
+import type { ChoiceAnswer, StudyReport } from "@/lib/types";
 
 const practiceTypes = ["基础巩固题", "变式训练题", "易错陷阱题"];
 
@@ -25,7 +25,7 @@ export default function ReportClient() {
         <div>
           <p className="eyebrow">错题诊断报告</p>
           <h1>这道错题的关键，不只是答案。</h1>
-          <p className="lead">下面按考点、错因、概念、解题路径、同类训练和家长报告拆开看。</p>
+          <p className="lead">下面按考点、选项、错因、概念、解题路径、同类训练和家长报告拆开看。</p>
         </div>
         <Link className="button secondary" href="/analysis">再诊断一题</Link>
       </div>
@@ -40,6 +40,8 @@ export default function ReportClient() {
             <div className="kv"><span>难度</span><strong>{report.topicCard.difficulty}</strong></div>
           </div>
         </article>
+
+        {isChoiceAnswerVisible(report.choiceAnswer) ? <ChoiceAnswerCard choiceAnswer={report.choiceAnswer} /> : null}
 
         <article className="card report-card">
           <h2>你为什么会错</h2>
@@ -99,4 +101,27 @@ export default function ReportClient() {
       </section>
     </div>
   );
+}
+
+function ChoiceAnswerCard({ choiceAnswer }: { choiceAnswer: ChoiceAnswer }) {
+  return (
+    <article className="card report-card">
+      <h2>选择题答案</h2>
+      <div className="kv-grid">
+        <div className="kv"><span>正确选项</span><strong>{choiceAnswer.correctOption}</strong></div>
+        <div className="kv"><span>正确答案内容</span><strong>{choiceAnswer.correctContent || "不确定"}</strong></div>
+      </div>
+      <p><strong>为什么选它：</strong>{choiceAnswer.reason}</p>
+      <div className="practice-list">
+        {(["A", "B", "C", "D"] as const).map((option) => (
+          <p className="practice-body" key={option}><strong>{option}：</strong>{choiceAnswer.optionAnalysis?.[option] || "未识别到该选项。"}</p>
+        ))}
+      </div>
+      <p className="mistake">易错提醒：{choiceAnswer.commonTrap}</p>
+    </article>
+  );
+}
+
+function isChoiceAnswerVisible(choiceAnswer: StudyReport["choiceAnswer"]): choiceAnswer is ChoiceAnswer {
+  return Boolean(choiceAnswer && (choiceAnswer.correctOption || choiceAnswer.reason));
 }
