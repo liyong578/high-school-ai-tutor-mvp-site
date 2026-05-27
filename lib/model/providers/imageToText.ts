@@ -1,10 +1,12 @@
+type SubjectGuess = "physics" | "chemistry" | "unknown";
+
 type ImageToTextResult = {
   success: boolean;
   extractedText: string;
+  subjectGuess?: SubjectGuess;
   provider?: "bestopenapi";
   model?: string;
   message?: string;
-  detail?: string;
 };
 
 type ImageToTextInput = {
@@ -13,15 +15,47 @@ type ImageToTextInput = {
 };
 
 const OCR_PLACEHOLDER_MESSAGE = "图片识别接口待接入，请先手动输入题目文字。";
-const OCR_FAILURE_MESSAGE = "图片识别失败，请手动输入题目文字。";
+const OCR_FAILURE_MESSAGE = "图片识别失败，请重新上传清晰图片，或手动输入题目文字。";
+
+const SYSTEM_PROMPT = `你是一个高中物理和化学题目图片识别助手。
+你的任务不是解题，而是从图片中准确提取题目内容。
+请尽量保留题干、选项、公式、单位、图示说明、实验装置描述、化学方程式和已知条件。
+如果图片中有模糊或看不清的地方，请用【此处看不清】标注。
+不要直接给答案。
+不要进行解题。
+只输出题目识别结果。`;
+
+const USER_PROMPT = `请识别这张图片中的高中物理/化学题目。要求：保留题干、选项、公式、单位、图示信息；不要解题；输出可供学生确认和修改的纯文本。
+
+请尽量按下面格式输出：
+科目判断：物理 / 化学 / 不确定
+
+题目内容：
+……
+
+选项：
+A. ……
+B. ……
+C. ……
+D. ……
+如果没有选项，写“无”。
+
+图示/实验装置说明：
+如果图片中有图、电路图、函数图像、受力图或实验装置，请用文字描述；如果没有，写“无”。
+
+看不清内容：
+如果没有，写“无”。`;
 
 export async function recognizeQuestionImage(input: ImageToTextInput): Promise<ImageToTextResult> {
   const provider = (process.env.OCR_PROVIDER || "placeholder").toLowerCase();
+
+  console.info("[OCR Vision] provider:", provider);
 
   if (provider !== "bestopenapi") {
     return {
       success: false,
       extractedText: "",
+      subjectGuess: "unknown",
       message: OCR_PLACEHOLDER_MESSAGE
     };
   }
@@ -30,10 +64,15 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
   const baseUrl = process.env.BESTOPENAPI_BASE_URL;
   const model = process.env.BESTOPENAPI_VISION_MODEL;
 
+  console.info("[OCR BestOpenAPI] model:", model || "not configured");
+
   if (!apiKey || !baseUrl || !model) {
     return {
       success: false,
       extractedText: "",
+      subjectGuess: "unknown",
+      provider: "bestopenapi",
+      model,
       message: OCR_PLACEHOLDER_MESSAGE
     };
   }
@@ -44,14 +83,14 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
     messages: [
       {
         role: "system",
-        content: "你是高中物理化学题目 OCR 助手，只负责从图片中准确提取题目文字、公式、选项和关键信息，不要直接解题。"
+        content: SYSTEM_PROMPT
       },
       {
         role: "user",
         content: [
           {
             type: "text",
-            text: "请识别这张图片中的高中物理/化学题目。要求：1. 尽量保留公式、单位、选项、已知条件；2. 如果图片里有图形、电路图、实验装置，请用文字描述；3. 不要解题；4. 输出纯文本题目。"
+            text: USER_PROMPT
           },
           {
             type: "image_url",
@@ -65,7 +104,6 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
   };
 
   console.info("[OCR BestOpenAPI] request url:", requestUrl);
-  console.info("[OCR BestOpenAPI] model:", model);
   console.info("[OCR BestOpenAPI] mime type:", input.mimeType);
 
   try {
@@ -86,42 +124,44 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
       return {
         success: false,
         extractedText: "",
+        subjectGuess: "unknown",
         provider: "bestopenapi",
         model,
-        message: OCR_FAILURE_MESSAGE,
-        detail: `BestOpenAPI 返回 ${response.status}：${sanitizeLogText(responseText).slice(0, 300)}`
+        message: OCR_FAILURE_MESSAGE
       };
     }
 
-    const extractedText = extractAssistantContent(responseText).trim();
+    const rawContent = extractAssistantContent(responseText).trim();
+    const extractedText = normalizeExtractedText(rawContent);
 
     if (!extractedText) {
       return {
         success: false,
         extractedText: "",
+        subjectGuess: "unknown",
         provider: "bestopenapi",
         model,
-        message: OCR_FAILURE_MESSAGE,
-        detail: "视觉模型没有返回可解析的题目文字。"
+        message: OCR_FAILURE_MESSAGE
       };
     }
 
     return {
       success: true,
       extractedText,
+      subjectGuess: guessSubject(extractedText),
       provider: "bestopenapi",
       model
     };
   } catch (error) {
-    console.error("[OCR BestOpenAPI] error:", error);
+    console.error("[OCR BestOpenAPI] error:", error instanceof Error ? sanitizeLogText(error.message) : error);
 
     return {
       success: false,
       extractedText: "",
+      subjectGuess: "unknown",
       provider: "bestopenapi",
       model,
-      message: OCR_FAILURE_MESSAGE,
-      detail: error instanceof Error ? sanitizeLogText(error.message) : "未知错误"
+      message: OCR_FAILURE_MESSAGE
     };
   }
 }
@@ -129,11 +169,15 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
 function buildBestOpenApiUrl(baseUrl: string) {
   const normalized = baseUrl.trim().replace(/\/+$/, "");
 
-  if (/\/chat\/completions$/i.test(normalized)) {
+  if (/\/chat\/completions(?:\?.*)?$/i.test(normalized) || /\/chat\/completions\b/i.test(normalized)) {
     return normalized;
   }
 
   if (/\/v1$/i.test(normalized)) {
+    return `${normalized}/chat/completions`;
+  }
+
+  if (/\/v1\b/i.test(normalized)) {
     return `${normalized}/chat/completions`;
   }
 
@@ -142,12 +186,28 @@ function buildBestOpenApiUrl(baseUrl: string) {
 
 function extractAssistantContent(responseText: string) {
   try {
-    const data = JSON.parse(responseText) as { choices?: Array<{ message?: { content?: unknown }; text?: unknown }> };
+    const data = JSON.parse(responseText) as {
+      choices?: Array<{
+        message?: { content?: unknown };
+        text?: unknown;
+      }>;
+    };
     const content = data.choices?.[0]?.message?.content;
     const text = data.choices?.[0]?.text;
 
     if (typeof content === "string") {
       return content;
+    }
+
+    if (Array.isArray(content)) {
+      return content
+        .map((part) => {
+          if (typeof part === "string") return part;
+          if (part && typeof part === "object" && "text" in part && typeof part.text === "string") return part.text;
+          return "";
+        })
+        .filter(Boolean)
+        .join("\n");
     }
 
     if (typeof text === "string") {
@@ -160,6 +220,52 @@ function extractAssistantContent(responseText: string) {
   return "";
 }
 
+function normalizeExtractedText(text: string) {
+  const cleaned = text
+    .replace(/^```(?:txt|text|markdown)?/i, "")
+    .replace(/```$/i, "")
+    .trim();
+
+  if (!cleaned) {
+    return "";
+  }
+
+  const hasSubject = /科目判断[:：]/.test(cleaned);
+  const hasQuestion = /题目内容[:：]/.test(cleaned);
+
+  if (hasSubject && hasQuestion) {
+    return cleaned;
+  }
+
+  return `科目判断：${guessSubjectLabel(cleaned)}\n\n题目内容：\n${cleaned}\n\n选项：\n无\n\n图示/实验装置说明：\n无\n\n看不清内容：\n无`;
+}
+
+function guessSubject(text: string): SubjectGuess {
+  const subjectLine = text.match(/科目判断[:：]\s*(物理|化学|不确定|未知|unknown)/i)?.[1];
+
+  if (subjectLine === "物理") return "physics";
+  if (subjectLine === "化学") return "chemistry";
+
+  if (/电场|磁场|受力|速度|加速度|动量|电路|牛顿|机械能|电势|洛伦兹力/.test(text)) {
+    return "physics";
+  }
+
+  if (/化学|反应|离子|电极|氧化|还原|平衡|溶液|方程式|实验现象|mol|浓度/.test(text)) {
+    return "chemistry";
+  }
+
+  return "unknown";
+}
+
+function guessSubjectLabel(text: string) {
+  const subject = guessSubject(text);
+  if (subject === "physics") return "物理";
+  if (subject === "chemistry") return "化学";
+  return "不确定";
+}
+
 function sanitizeLogText(text: string) {
-  return text.replace(/sk-[A-Za-z0-9_-]+/g, "sk-***");
+  return text
+    .replace(/sk-[A-Za-z0-9_-]+/g, "sk-***")
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer ***");
 }
