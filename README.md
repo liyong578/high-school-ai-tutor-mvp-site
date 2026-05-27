@@ -1,17 +1,39 @@
-# 高中物化 AI 学习陪练系统 MVP
+# 高二物化错题陪练 MVP
 
-面向中文区高二学生的 H5 / 网站 MVP。它不是搜题工具，而是围绕题目理解、错因诊断、同类训练和学习报告的 AI 陪练原型。
+面向中文区高二学生的 H5 / 网站 MVP。它不是搜题工具，而是围绕错题诊断、概念理解、解题路径、同类训练和家长一句话报告的 AI 陪练原型。
 
 ## 已实现功能
 
-- 首页：物理陪练、化学陪练两个入口
-- 题目分析页：科目选择、题目输入、学生答案 / 卡住点输入、开始诊断
-- 学习报告页：本题考点、概念讲解、解题步骤、错因诊断、同类训练、复习建议
-- Mock 模式：没有 API Key 也能生成示例报告
+- 首页：物理错题陪练、化学错题陪练两个入口
+- 题目分析页：科目选择、文字题目输入、学生当时做法、卡住点输入、开始错题诊断
+- 图片提交 MVP：支持上传题目图片、手机拍照或相册选择、图片预览、识别成可编辑文本后再诊断
+- 错题诊断报告页：本题考什么、你为什么会错、概念怎么理解、正确解题路径、同类题训练、家长一句话报告
+- Mock 模式：没有 API Key 也能生成示例错题诊断报告
 - DeepSeek、Kimi / Moonshot、OpenAI、BestOpenAPI：具备真实 API 接入结构
 - 通义千问、豆包、智谱、腾讯混元、Claude、Gemini：已创建 provider，暂为预留接口
-- 后端 API：`POST /api/diagnose`
+- 后端 API：`POST /api/diagnose`、`POST /api/ocr`
 - 多智能体 prompts：物理和化学分别维护
+
+## 图片识别当前状态
+
+第一版不会直接诊断图片，必须先把图片识别成可编辑文本。学生检查文字无误后，再点击“开始错题诊断”。
+
+默认不配置视觉模型时，网站会支持图片上传和预览，并返回提示：
+
+```txt
+图片识别接口待接入，请先手动输入题目文字。
+```
+
+如果怪兽 API / BestOpenAPI 中有支持图片输入的视觉或多模态模型，可以在 Vercel 中配置：
+
+```txt
+OCR_PROVIDER=bestopenapi
+BESTOPENAPI_API_KEY=你的 BestOpenAPI API Key
+BESTOPENAPI_BASE_URL=https://newapi.dkyx.cc/v1
+BESTOPENAPI_VISION_MODEL=支持图片输入的模型名
+```
+
+图片不会永久公开保存，`/api/ocr` 只在本次请求中读取图片并转发给识别模型。
 
 ## AI_PROVIDER 支持值
 
@@ -68,15 +90,11 @@ OPENAI_MODEL=gpt-4.1-mini
 
 ## BestOpenAPI
 
-文档确认支持 `POST /v1/chat/completions`，鉴权为 `Authorization: Bearer API_KEY`，请求体包含 `model`、`messages`，返回格式包含 `choices[0].message.content`，可以按 OpenAI-compatible 接入。
-
-公开文档页只展示接口路径，没有展示完整 Base URL，因此必须在部署环境里配置 `BESTOPENAPI_BASE_URL`。
-
 ```txt
 AI_PROVIDER=bestopenapi
 BESTOPENAPI_API_KEY=你的 BestOpenAPI API Key
 BESTOPENAPI_BASE_URL=服务商提供的完整 Base URL
-BESTOPENAPI_MODEL=claude-sonnet-4-6
+BESTOPENAPI_MODEL=支持 /v1/chat/completions 的模型名
 ```
 
 ## 预留 Provider
