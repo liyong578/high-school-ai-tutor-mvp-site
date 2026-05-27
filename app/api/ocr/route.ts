@@ -13,11 +13,15 @@ export async function POST(request: Request) {
     const file = formData.get("image");
 
     if (!(file instanceof File)) {
+      console.info("[OCR API] no image file received");
       return NextResponse.json(
         { success: false, extractedText: "", subjectGuess: "unknown", message: "请先上传题目图片。" },
         { status: 400 }
       );
     }
+
+    console.info("[OCR API] image mime type:", file.type);
+    console.info("[OCR API] image size bytes:", file.size);
 
     if (!SUPPORTED_IMAGE_TYPES.has(file.type)) {
       return NextResponse.json(
@@ -35,7 +39,7 @@ export async function POST(request: Request) {
 
     const bytes = Buffer.from(await file.arrayBuffer());
     const imageDataUrl = `data:${file.type};base64,${bytes.toString("base64")}`;
-    const result = await recognizeQuestionImage({ imageDataUrl, mimeType: file.type });
+    const result = await recognizeQuestionImage({ imageDataUrl, mimeType: file.type, imageByteSize: file.size });
 
     if (!result.success) {
       return NextResponse.json(
