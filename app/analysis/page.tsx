@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 
 const chapters = {
   physics: ["不确定", "力与运动", "能量动量", "电场", "磁场", "电路", "实验"],
@@ -28,8 +28,24 @@ function AnalysisContent() {
   const [question, setQuestion] = useState("");
   const [studentAnswer, setStudentAnswer] = useState("");
   const [stuckPoint, setStuckPoint] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState("");
+  const [ocrLoading, setOcrLoading] = useState(false);
+  const [ocrMessage, setOcrMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!imageFile) {
+      setImagePreview("");
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(imageFile);
+    setImagePreview(previewUrl);
+
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [imageFile]);
 
   const subjectName = subject === "physics" ? "物理" : "化学";
   const tips = useMemo(
@@ -40,12 +56,51 @@ function AnalysisContent() {
     [subject]
   );
 
+  function handleImageChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] || null;
+    setImageFile(file);
+    setOcrMessage(file ? "图片已上传。请点击“识别题目文字”，再检查识别结果。" : "");
+  }
+
+  async function handleRecognizeImage() {
+    if (!imageFile) {
+      setOcrMessage("请先上传题目图片。");
+      return;
+    }
+
+    setOcrLoading(true);
+    setOcrMessage("");
+
+    try {
+      const formData = new FormData();
+      formData.append("image", imageFile);
+
+      const response = await fetch("/api/ocr", {
+        method: "POST",
+        body: formData
+      });
+      const data = await response.json();
+
+      if (data.extractedText) {
+        setQuestion(data.extractedText);
+        setOcrMessage("请检查识别结果，确认无误后再开始诊断。");
+        return;
+      }
+
+      setOcrMessage(data.warning || "图片识别接口待接入，请先手动输入题目文字。");
+    } catch {
+      setOcrMessage("图片识别接口待接入，请先手动输入题目文字。");
+    } finally {
+      setOcrLoading(false);
+    }
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
 
     if (!question.trim()) {
-      setError("请先粘贴或输入你的错题。");
+      setError("请先粘贴、输入或识别你的错题文字。");
       return;
     }
 
@@ -91,7 +146,7 @@ function AnalysisContent() {
           <div>
             <p className="eyebrow">{subjectName}错题诊断</p>
             <h1>把错题、当时的做法和卡住点都交给陪练系统。</h1>
-            <p className="lead">系统会先诊断错因，再讲概念、拆步骤，最后生成 3 道同类训练题。</p>
+            <p className="lead">可以手动输入，也可以先上传图片识别成文字。确认文字无误后，再开始诊断。</p>
           </div>
         </div>
 
@@ -107,7 +162,7 @@ function AnalysisContent() {
               ))}
             </div>
             <div className="hint-box" style={{ marginTop: 18 }}>
-              不确定章节也可以提交。系统会先识别“本题考什么”，再判断“你为什么会错”。
+              第一版不会直接诊断图片。图片必须先识别成可编辑文本，请检查识别结果，确认无误后再开始诊断。
             </div>
           </aside>
 
@@ -139,11 +194,33 @@ function AnalysisContent() {
             </div>
 
             <div className="field">
+              <label htmlFor="questionImage">上传题目图片</label>
+              <input
+                accept="image/*"
+                className="input"
+                id="questionImage"
+                onChange={handleImageChange}
+                type="file"
+              />
+              {imagePreview ? (
+                <img
+                  alt="题目图片预览"
+                  src={imagePreview}
+                  style={{ border: "1px solid var(--line)", borderRadius: 8, maxHeight: 260, objectFit: "contain", width: "100%" }}
+                />
+              ) : null}
+              <button className="button secondary" disabled={!imageFile || ocrLoading} onClick={handleRecognizeImage} type="button">
+                {ocrLoading ? "正在识别..." : "识别题目文字"}
+              </button>
+              {ocrMessage ? <p className="hint-box">{ocrMessage}</p> : null}
+            </div>
+
+            <div className="field">
               <label htmlFor="question">粘贴/输入你的错题</label>
               <textarea
                 className="textarea"
                 id="question"
-                placeholder="把题干、选项、图像文字描述、已知条件都粘贴进来。"
+                placeholder="把题干、选项、图像文字描述、已知条件都粘贴进来。图片识别结果也会填到这里。"
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
               />
