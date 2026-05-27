@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getBrandConfig } from "@/lib/brand";
 
 const subjects = [
   {
@@ -36,18 +37,18 @@ const modelStatus = [
 ];
 
 export default function HomePage() {
+  const brand = getBrandConfig();
+
   return (
-    <main className="shell">
+    <main className="shell" style={{ "--brand-color": brand.brandColor } as React.CSSProperties}>
       <Header />
       <div className="container">
         <section className="hero">
           <div>
             <p className="eyebrow">高二物化 · 错题诊断 · 同类训练</p>
-            <h1>高二物化错题陪练</h1>
-            <p className="lead">不是搜答案，而是陪你把错题真正练会。</p>
-            <p className="lead" style={{ marginTop: 12, fontSize: 16 }}>
-              面向高二学生，专注物理和化学错题诊断：先找错因，再讲概念，再拆步骤，最后练同类题，并生成家长也能看懂的学习报告。
-            </p>
+            <h1>{brand.appName}</h1>
+            <p className="lead">{brand.appSubtitle}</p>
+            <p className="lead" style={{ marginTop: 12, fontSize: 16 }}>{brand.appDescription}</p>
             <div className="subject-grid">
               {subjects.map((subject) => (
                 <Link className="card subject-card" href={subject.href} key={subject.title}>
@@ -76,6 +77,12 @@ export default function HomePage() {
                 </div>
               ))}
             </div>
+            {(brand.contactWechat || brand.contactPhone) ? (
+              <div className="hint-box" style={{ marginTop: 18 }}>
+                {brand.contactWechat ? <p>微信：{brand.contactWechat}</p> : null}
+                {brand.contactPhone ? <p>电话：{brand.contactPhone}</p> : null}
+              </div>
+            ) : null}
           </aside>
         </section>
 
@@ -97,12 +104,14 @@ export default function HomePage() {
 }
 
 function Header() {
+  const brand = getBrandConfig();
+
   return (
     <header className="topbar">
       <div className="topbar-inner">
         <Link className="brand" href="/">
-          <span className="brand-mark">AI</span>
-          <span>高二物化错题陪练</span>
+          {brand.logoUrl ? <img alt={brand.appName} src={brand.logoUrl} style={{ borderRadius: 8, height: 32, objectFit: "contain", width: 32 }} /> : <span className="brand-mark">AI</span>}
+          <span>{brand.appName}</span>
         </Link>
         <nav className="nav-links">
           <Link href="/analysis?subject=physics">物理错题</Link>
