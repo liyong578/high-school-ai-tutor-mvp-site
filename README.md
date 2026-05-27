@@ -5,15 +5,38 @@
 ## 已实现功能
 
 - 首页：物理错题陪练、化学错题陪练两个入口
-- 题目分析页：科目选择、文字题目输入、学生当时做法、卡住点输入、开始错题诊断
+- 题目分析页：科目选择、文字题目输入、学生当时做法、卡住点输入、图片 OCR、开始错题诊断
 - 图片题目识别：支持上传 jpg / jpeg / png / webp，调用 BestOpenAPI 视觉模型识别成可编辑文本后再诊断
 - 错题诊断报告页：本题考什么、你为什么会错、概念怎么理解、正确解题路径、同类题训练、家长一句话报告
 - 内部模型评测页：`/admin/model-test`，用于同题对比默认模型、DeepSeek、Kimi、OpenAI、BestOpenAPI、Mock 的讲解质量
+- 品牌配置：支持通过环境变量更换系统名称、副标题、描述、Logo、品牌色和联系方式，方便机构独立部署
 - Mock 模式：没有 API Key 也能生成示例错题诊断报告
-- DeepSeek、Kimi / Moonshot、OpenAI、BestOpenAPI：具备真实 API 接入结构
-- 通义千问、豆包、智谱、腾讯混元、Claude、Gemini：已创建 provider，暂为预留接口
+- 多模型 provider：保留 BestOpenAPI、DeepSeek、Kimi / Moonshot、OpenAI、通义千问、豆包、智谱、腾讯混元、Claude、Gemini 等入口
 - 后端 API：`POST /api/diagnose`、`POST /api/ocr`、`POST /api/model-test`
 - 多智能体 prompts：物理和化学分别维护
+
+## 品牌与机构定制
+
+默认品牌是：
+
+```txt
+APP_NAME=高二物化错题陪练
+APP_SUBTITLE=不是搜答案，而是陪你把错题真正练会。
+```
+
+给机构复制部署时，可在 Vercel 环境变量中配置：
+
+```txt
+APP_NAME=某某物化错题陪练
+APP_SUBTITLE=不是搜答案，而是陪你把错题真正练会。
+APP_DESCRIPTION=面向高二学生，专注物理和化学错题诊断、概念讲解和同类题训练。
+BRAND_LOGO_URL=https://example.com/logo.png
+BRAND_COLOR=#101828
+CONTACT_WECHAT=机构微信号
+CONTACT_PHONE=机构联系电话
+```
+
+这些配置会影响首页、顶部导航、页面标题、网页描述、品牌 Logo、主要按钮颜色和联系方式展示。更完整的机构部署说明见 `RESELLER_DEPLOYMENT.md`，未来多机构能力预留见 `MULTI_TENANT_PLAN.md`。
 
 ## 内部模型评测页面
 
@@ -137,7 +160,9 @@ API Key 只放在 `.env.local` 或 Vercel 环境变量中，不会暴露到前�
 
 ```txt
 app/                  页面和 API
-components/           前端组件
-lib/                  报告类型、Mock 数据、多智能体编排、模型适配层
+components/           前端组件，包括品牌顶部导航
+lib/                  报告类型、Mock 数据、多智能体编排、品牌配置、模型适配层
 prompts/              物理 / 化学多智能体提示词
+MULTI_TENANT_PLAN.md  未来多机构 SaaS 能力预留
+RESELLER_DEPLOYMENT.md 机构独立部署说明
 ```
