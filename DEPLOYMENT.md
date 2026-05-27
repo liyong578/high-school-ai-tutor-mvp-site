@@ -21,6 +21,8 @@ AI_PROVIDER=mock
 
 ## BestOpenAPI 文字诊断
 
+文字错题诊断走 `/api/diagnose`，模型由 `BESTOPENAPI_MODEL` 控制。
+
 ```txt
 AI_PROVIDER=bestopenapi
 BESTOPENAPI_API_KEY=你的 BestOpenAPI API Key
@@ -28,23 +30,33 @@ BESTOPENAPI_BASE_URL=https://newapi.dkyx.cc/v1
 BESTOPENAPI_MODEL=支持 /v1/chat/completions 的模型名
 ```
 
-## BestOpenAPI 图片识别
+## BestOpenAPI 视觉大模型拍照识题
 
-图片识别走 `/api/ocr`，不会直接开始诊断。图片只在本次请求中转成 base64 data URL，不保存到公开目录，也不会写入 GitHub。
+图片识别走 `/api/ocr`，不会直接开始诊断。流程是：上传图片 → 视觉模型识别题干、选项、公式、图示说明 → 自动填入可编辑文本框 → 学生确认后再开始错题诊断。
+
+图片只在本次请求中转成 base64 data URL，不保存到公开目录，也不会写入 GitHub。
+
+需要在 Vercel Environment Variables 中添加：
 
 ```txt
 OCR_PROVIDER=bestopenapi
-BESTOPENAPI_VISION_MODEL=支持图片输入的模型名
+BESTOPENAPI_VISION_MODEL=gpt-4o-mini
 ```
 
-复用文字诊断里的：
+继续复用文字诊断里的：
 
 ```txt
 BESTOPENAPI_API_KEY=你的 BestOpenAPI API Key
 BESTOPENAPI_BASE_URL=https://newapi.dkyx.cc/v1
 ```
 
-说明：`BESTOPENAPI_VISION_MODEL` 必须是怪兽 API 中支持图片输入、并兼容 OpenAI `image_url` 消息格式的视觉或多模态模型。
+说明：
+
+- `BESTOPENAPI_MODEL` 控制文字诊断模型。
+- `BESTOPENAPI_VISION_MODEL` 控制图片识别模型。
+- `BESTOPENAPI_VISION_MODEL` 必须是怪兽 API 中支持图片输入、并兼容 OpenAI `image_url` 消息格式的视觉或多模态模型。
+- 如果未配置 `OCR_PROVIDER` 或 `BESTOPENAPI_VISION_MODEL`，图片识别会提示手动输入，不影响文字诊断功能。
+- 图片大小限制为 5MB 以内，超过会提示压缩后再上传。
 
 ## 其他模型配置
 
@@ -101,7 +113,7 @@ GEMINI_API_KEY=
 - DeepSeek：已支持真实 API
 - Kimi / Moonshot：已支持真实 API，缺 Key 自动 fallback 到 Mock
 - OpenAI：已支持真实 API
-- BestOpenAPI：已支持 OpenAI-compatible 文字诊断和可配置视觉 OCR
+- BestOpenAPI：已支持 OpenAI-compatible 文字诊断和视觉大模型拍照识题
 - 通义千问：预留 provider，尚未接入真实调用
 - 豆包：预留 provider，尚未接入真实调用
 - 智谱：预留 provider，尚未接入真实调用
