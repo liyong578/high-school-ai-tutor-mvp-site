@@ -8,6 +8,8 @@ const chapters = {
   chemistry: ["不确定", "化学反应原理", "化学平衡", "电化学", "离子反应", "氧化还原", "实验"]
 };
 
+const OCR_SLOW_MESSAGE = "图片识别较慢，可先手动输入题目文字继续诊断。";
+
 type Subject = "physics" | "chemistry";
 
 export default function AnalysisClient() {
@@ -47,6 +49,18 @@ function AnalysisContent() {
     return () => URL.revokeObjectURL(previewUrl);
   }, [imageFile]);
 
+  useEffect(() => {
+    if (!ocrLoading) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setOcrMessage((current) => `${current || "正在识别题目图片，通常需要 5-20 秒……"}\n${OCR_SLOW_MESSAGE}`);
+    }, 25000);
+
+    return () => window.clearTimeout(timer);
+  }, [ocrLoading]);
+
   const subjectName = subject === "physics" ? "物理" : "化学";
   const tips = useMemo(
     () =>
@@ -56,11 +70,26 @@ function AnalysisContent() {
     [subject]
   );
 
-  function handleImageChange(event: React.ChangeEvent<HTMLInputElement>) {
+  async function handleImageChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] || null;
-    setImageFile(file);
     setOcrSuccess(false);
-    setOcrMessage(file ? "图片已上传。请点击“开始识别图片”，识别后先检查文字再诊断。" : "");
+
+    if (!file) {
+      setImageFile(null);
+      setOcrMessage("");
+      return;
+    }
+
+    setOcrMessage(file.size > 1024 * 1024 ? "图片较大，正在压缩后再识别。" : "图片已上传。请点击“开始识别图片”，识别后先检查文字再诊断。");
+
+    try {
+      const compressedFile = await compressImageIfNeeded(file);
+      setImageFile(compressedFile);
+      setOcrMessage(compressedFile.size < file.size ? "图片已压缩并上传。请点击“开始识别图片”，识别后先检查文字再诊断。" : "图片已上传。请点击“开始识别图片”，识别后先检查文字再诊断。");
+    } catch {
+      setImageFile(file);
+      setOcrMessage("图片已上传。请点击“开始识别图片”，识别后先检查文字再诊断。");
+    }
   }
 
   async function handleRecognizeImage() {
@@ -71,7 +100,7 @@ function AnalysisContent() {
     }
 
     setOcrLoading(true);
-    setOcrMessage("");
+    setOcrMessage("正在识别题目图片，通常需要 5-20 秒……");
     setOcrSuccess(false);
 
     try {
@@ -206,9 +235,9 @@ function AnalysisContent() {
               />
             ) : null}
             <button className="button secondary" disabled={!imageFile || ocrLoading} onClick={handleRecognizeImage} type="button">
-              {ocrLoading ? "正在识别图片..." : "开始识别图片"}
+              {ocrLoading ? "正在识别题目图片，通常需要 5-20 秒……" : "开始识别图片"}
             </button>
-            {ocrMessage ? <p className={ocrSuccess ? "hint-box" : "mistake"}>{ocrMessage}</p> : null}
+            {ocrMessage ? <p className={ocrSuccess ? "hint-box" : "mistake"} style={{ whiteSpace: "pre-line" }}>{ocrMessage}</p> : null}
           </div>
 
           <div className="field">
@@ -247,10 +276,58 @@ function AnalysisContent() {
 
           {error ? <p className="mistake">{error}</p> : null}
           <button className="button" disabled={loading} type="submit">
-            {loading ? "正在诊断错因..." : "开始错题诊断"}
+            {loading ? "正在生成错题诊断报告……" : "开始错题诊断"}
           </button>
         </form>
       </section>
     </div>
   );
+}
+
+async function compressImageIfNeeded(file: File) {
+  if (file.size <= 1024 * 1024 || !file.type.startsWith("image/")) {
+    return file;
+  }
+
+  const bitmap = await createImageBitmap(file);
+  const maxSide = 1600;
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const context = canvas.getContext("2d");
+
+  if (!context) {
+    bitmap.close();
+    return file;
+  }
+
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+
+  let quality = 0.82;
+  let blob = await canvasToBlob(canvas, file.type === "image/png" ? "image/jpeg" : file.type, quality);
+
+  while (blob.size > 1024 * 1024 && quality > 0.56) {
+    quality -= 0.08;
+    blob = await canvasToBlob(canvas, "image/jpeg", quality);
+  }
+
+  if (blob.size >= file.size) {
+    return file;
+  }
+
+  return new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), { type: blob.type });
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number) {
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) {
+        resolve(blob);
+      } else {
+        reject(new Error("图片压缩失败"));
+      }
+    }, type, quality);
+  });
 }
