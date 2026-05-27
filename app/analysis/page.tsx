@@ -81,15 +81,15 @@ function AnalysisContent() {
       });
       const data = await response.json();
 
-      if (data.extractedText) {
+      if (response.ok && data.success && data.extractedText) {
         setQuestion(data.extractedText);
-        setOcrMessage("请检查识别结果，确认无误后再开始诊断。");
+        setOcrMessage("请检查识别结果，确认无误后再开始错题诊断。");
         return;
       }
 
-      setOcrMessage(data.warning || "图片识别接口待接入，请先手动输入题目文字。");
+      setOcrMessage(data.message || "图片识别失败，请手动输入题目文字。");
     } catch {
-      setOcrMessage("图片识别接口待接入，请先手动输入题目文字。");
+      setOcrMessage("图片识别失败，请手动输入题目文字。");
     } finally {
       setOcrLoading(false);
     }
@@ -162,7 +162,7 @@ function AnalysisContent() {
               ))}
             </div>
             <div className="hint-box" style={{ marginTop: 18 }}>
-              第一版不会直接诊断图片。图片必须先识别成可编辑文本，请检查识别结果，确认无误后再开始诊断。
+              图片不会被直接诊断。请先识别成可编辑文本，检查识别结果，确认无误后再开始错题诊断。
             </div>
           </aside>
 
@@ -196,7 +196,7 @@ function AnalysisContent() {
             <div className="field">
               <label htmlFor="questionImage">上传题目图片</label>
               <input
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 className="input"
                 id="questionImage"
                 onChange={handleImageChange}
