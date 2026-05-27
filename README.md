@@ -8,11 +8,39 @@
 - 题目分析页：科目选择、文字题目输入、学生当时做法、卡住点输入、开始错题诊断
 - 图片题目识别：支持上传 jpg / jpeg / png / webp，调用 BestOpenAPI 视觉模型识别成可编辑文本后再诊断
 - 错题诊断报告页：本题考什么、你为什么会错、概念怎么理解、正确解题路径、同类题训练、家长一句话报告
+- 内部模型评测页：`/admin/model-test`，用于同题对比默认模型、DeepSeek、Kimi、OpenAI、BestOpenAPI、Mock 的讲解质量
 - Mock 模式：没有 API Key 也能生成示例错题诊断报告
 - DeepSeek、Kimi / Moonshot、OpenAI、BestOpenAPI：具备真实 API 接入结构
 - 通义千问、豆包、智谱、腾讯混元、Claude、Gemini：已创建 provider，暂为预留接口
-- 后端 API：`POST /api/diagnose`、`POST /api/ocr`
+- 后端 API：`POST /api/diagnose`、`POST /api/ocr`、`POST /api/model-test`
 - 多智能体 prompts：物理和化学分别维护
+
+## 内部模型评测页面
+
+页面地址：
+
+```txt
+/admin/model-test
+```
+
+访问前需要在 Vercel 配置：
+
+```txt
+MODEL_TEST_PASSWORD=你的内部测试密码
+```
+
+如果未配置 `MODEL_TEST_PASSWORD`，页面会提示需要先配置环境变量。
+
+该页面用于内部测试，不面向学生。它支持：
+
+- 输入同一道物理/化学错题
+- 选择当前默认模型、DeepSeek、Kimi、OpenAI、BestOpenAPI、Mock
+- 同时请求多个模型并展示错题诊断报告
+- 人工标记：好，可以用 / 一般，需要改 / 有明显错误
+- 添加备注
+- 复制为 Markdown 或查看 JSON
+
+第一版不会把评测结果保存到数据库，只在当前页面展示和导出。
 
 ## 图片识别配置
 
