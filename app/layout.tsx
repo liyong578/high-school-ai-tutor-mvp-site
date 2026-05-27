@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { getBrandConfig } from "@/lib/brand";
 import "./globals.css";
 
+const brand = getBrandConfig();
+
 export const metadata: Metadata = {
-  title: "高中物化 AI 学习陪练系统",
-  description: "面向高二学生的物理和化学 AI 学习陪练 MVP"
+  title: brand.appName,
+  description: brand.appDescription
 };
 
 export default function RootLayout({
