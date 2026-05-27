@@ -11,24 +11,33 @@ import { openaiProvider } from "@/lib/model/providers/openai";
 import { qwenProvider } from "@/lib/model/providers/qwen";
 import { zhipuProvider } from "@/lib/model/providers/zhipu";
 
-export async function callModel(input: DiagnosisInput): Promise<StudyReport> {
+export const providers = {
+  mock: mockProvider,
+  bestopenapi: bestOpenApiProvider,
+  deepseek: deepseekProvider,
+  kimi: kimiProvider,
+  openai: openaiProvider,
+  qwen: qwenProvider,
+  doubao: doubaoProvider,
+  zhipu: zhipuProvider,
+  hunyuan: hunyuanProvider,
+  claude: claudeProvider,
+  gemini: geminiProvider
+};
+
+export type ProviderName = keyof typeof providers;
+
+export function getDefaultProviderName(): ProviderName {
   const provider = (process.env.AI_PROVIDER || "mock").toLowerCase();
+  return provider in providers ? (provider as ProviderName) : "mock";
+}
 
-  const providers = {
-    mock: mockProvider,
-    bestopenapi: bestOpenApiProvider,
-    deepseek: deepseekProvider,
-    kimi: kimiProvider,
-    openai: openaiProvider,
-    qwen: qwenProvider,
-    doubao: doubaoProvider,
-    zhipu: zhipuProvider,
-    hunyuan: hunyuanProvider,
-    claude: claudeProvider,
-    gemini: geminiProvider
-  };
+export async function callModel(input: DiagnosisInput): Promise<StudyReport> {
+  return callModelProvider(getDefaultProviderName(), input);
+}
 
-  const selectedProvider = providers[provider as keyof typeof providers];
+export async function callModelProvider(provider: ProviderName, input: DiagnosisInput): Promise<StudyReport> {
+  const selectedProvider = providers[provider];
 
   if (!selectedProvider) {
     throw new Error(`不支持的 AI_PROVIDER「${provider}」。`);
