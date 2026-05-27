@@ -1,4 +1,6 @@
+import type { CSSProperties } from "react";
 import Link from "next/link";
+import BrandHeader from "@/components/BrandHeader";
 import { getBrandConfig } from "@/lib/brand";
 
 const subjects = [
@@ -27,7 +29,7 @@ const modelStatus = [
   { name: "DeepSeek", status: "已支持真实 API" },
   { name: "Kimi / Moonshot", status: "已支持真实 API，缺 Key 自动 Mock" },
   { name: "OpenAI", status: "已支持真实 API" },
-  { name: "BestOpenAPI", status: "OpenAI-compatible，需配置 Base URL" },
+  { name: "BestOpenAPI", status: "OpenAI-compatible，需要配置 Base URL" },
   { name: "通义千问", status: "预留接口" },
   { name: "豆包", status: "预留接口" },
   { name: "智谱", status: "预留接口" },
@@ -40,8 +42,8 @@ export default function HomePage() {
   const brand = getBrandConfig();
 
   return (
-    <main className="shell" style={{ "--brand-color": brand.brandColor } as React.CSSProperties}>
-      <Header />
+    <main className="shell" style={{ "--brand-color": brand.brandColor } as CSSProperties}>
+      <BrandHeader links={[{ href: "/analysis?subject=physics", label: "物理错题" }, { href: "/analysis?subject=chemistry", label: "化学错题" }]} />
       <div className="container">
         <section className="hero">
           <div>
@@ -100,24 +102,5 @@ export default function HomePage() {
         </details>
       </div>
     </main>
-  );
-}
-
-function Header() {
-  const brand = getBrandConfig();
-
-  return (
-    <header className="topbar">
-      <div className="topbar-inner">
-        <Link className="brand" href="/">
-          {brand.logoUrl ? <img alt={brand.appName} src={brand.logoUrl} style={{ borderRadius: 8, height: 32, objectFit: "contain", width: 32 }} /> : <span className="brand-mark">AI</span>}
-          <span>{brand.appName}</span>
-        </Link>
-        <nav className="nav-links">
-          <Link href="/analysis?subject=physics">物理错题</Link>
-          <Link href="/analysis?subject=chemistry">化学错题</Link>
-        </nav>
-      </div>
-    </header>
   );
 }
