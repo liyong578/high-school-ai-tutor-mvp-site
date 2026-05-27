@@ -1,23 +1,15 @@
-import Link from "next/link";
+import type { CSSProperties } from "react";
+import BrandHeader from "@/components/BrandHeader";
+import { getBrandConfig } from "@/lib/brand";
 import ModelTestClient from "./ModelTestClient";
 
 export default function ModelTestPage() {
+  const brand = getBrandConfig();
   const hasPassword = Boolean(process.env.MODEL_TEST_PASSWORD);
 
   return (
-    <main className="shell">
-      <header className="topbar">
-        <div className="topbar-inner">
-          <Link className="brand" href="/">
-            <span className="brand-mark">AI</span>
-            <span>高二物化错题陪练</span>
-          </Link>
-          <nav className="nav-links">
-            <Link href="/">首页</Link>
-            <Link href="/analysis">错题诊断</Link>
-          </nav>
-        </div>
-      </header>
+    <main className="shell" style={{ "--brand-color": brand.brandColor } as CSSProperties}>
+      <BrandHeader links={[{ href: "/", label: "首页" }, { href: "/analysis", label: "错题诊断" }]} />
 
       <div className="container">
         <div className="report-header">
