@@ -13,51 +13,57 @@
 7. 添加环境变量。
 8. 点击 **Deploy**。
 
-## 推荐配置
-
-演示模式：
+## 演示模式
 
 ```txt
 AI_PROVIDER=mock
 ```
 
-真实 DeepSeek：
+## BestOpenAPI 文字诊断
+
+```txt
+AI_PROVIDER=bestopenapi
+BESTOPENAPI_API_KEY=你的 BestOpenAPI API Key
+BESTOPENAPI_BASE_URL=https://newapi.dkyx.cc/v1
+BESTOPENAPI_MODEL=支持 /v1/chat/completions 的模型名
+```
+
+## BestOpenAPI 图片识别
+
+图片识别走 `/api/ocr`，不会直接开始诊断。图片只在本次请求中转成 base64 data URL，不保存到公开目录，也不会写入 GitHub。
+
+```txt
+OCR_PROVIDER=bestopenapi
+BESTOPENAPI_VISION_MODEL=支持图片输入的模型名
+```
+
+复用文字诊断里的：
+
+```txt
+BESTOPENAPI_API_KEY=你的 BestOpenAPI API Key
+BESTOPENAPI_BASE_URL=https://newapi.dkyx.cc/v1
+```
+
+说明：`BESTOPENAPI_VISION_MODEL` 必须是怪兽 API 中支持图片输入、并兼容 OpenAI `image_url` 消息格式的视觉或多模态模型。
+
+## 其他模型配置
 
 ```txt
 AI_PROVIDER=deepseek
 DEEPSEEK_API_KEY=你的 DeepSeek API Key
 DEEPSEEK_BASE_URL=https://api.deepseek.com
 DEEPSEEK_MODEL=deepseek-chat
-```
 
-真实 Kimi / Moonshot：
-
-```txt
 AI_PROVIDER=kimi
 KIMI_API_KEY=你的 Moonshot API Key
 KIMI_BASE_URL=https://api.moonshot.cn/v1
 KIMI_MODEL=moonshot-v1-8k
-```
 
-真实 OpenAI：
-
-```txt
 AI_PROVIDER=openai
 OPENAI_API_KEY=你的 OpenAI API Key
 OPENAI_BASE_URL=https://api.openai.com/v1
 OPENAI_MODEL=gpt-4.1-mini
 ```
-
-BestOpenAPI：
-
-```txt
-AI_PROVIDER=bestopenapi
-BESTOPENAPI_API_KEY=你的 BestOpenAPI API Key
-BESTOPENAPI_BASE_URL=服务商提供的完整 Base URL
-BESTOPENAPI_MODEL=claude-sonnet-4-6
-```
-
-说明：BestOpenAPI 文档展示了 OpenAI-compatible 的 `POST /v1/chat/completions` 路径，但公开页面未展示完整 Base URL。请以服务商控制台或文档中给出的完整地址为准。
 
 ## 预留模型环境变量
 
@@ -95,7 +101,7 @@ GEMINI_API_KEY=
 - DeepSeek：已支持真实 API
 - Kimi / Moonshot：已支持真实 API，缺 Key 自动 fallback 到 Mock
 - OpenAI：已支持真实 API
-- BestOpenAPI：已支持 OpenAI-compatible 结构，需配置完整 Base URL
+- BestOpenAPI：已支持 OpenAI-compatible 文字诊断和可配置视觉 OCR
 - 通义千问：预留 provider，尚未接入真实调用
 - 豆包：预留 provider，尚未接入真实调用
 - 智谱：预留 provider，尚未接入真实调用
@@ -105,4 +111,4 @@ GEMINI_API_KEY=
 
 ## 安全说明
 
-API Key 只放在 Vercel 后端环境变量里，不要写入前端代码，不要提交 `.env` 或 `.env.local`。
+API Key 只放在 Vercel 后端环境变量里，不要写入前端代码，不要提交 `.env` 或 `.env.local`。图片不会永久保存，也不会上传到公开目录。
