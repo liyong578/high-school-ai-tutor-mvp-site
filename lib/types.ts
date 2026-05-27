@@ -8,6 +8,19 @@ export type DiagnosisInput = {
   stuckPoint?: string;
 };
 
+export type ChoiceAnswer = {
+  correctOption: "A" | "B" | "C" | "D" | "不确定";
+  correctContent: string;
+  reason: string;
+  optionAnalysis: {
+    A: string;
+    B: string;
+    C: string;
+    D: string;
+  };
+  commonTrap: string;
+};
+
 export type StudyReport = {
   topicCard: {
     subject: "物理" | "化学";
@@ -15,6 +28,7 @@ export type StudyReport = {
     knowledgePoints: string[];
     difficulty: string;
   };
+  choiceAnswer?: ChoiceAnswer | null;
   conceptCard: {
     oneSentence: string;
     lifeAnalogy: string;
