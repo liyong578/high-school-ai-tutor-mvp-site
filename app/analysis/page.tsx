@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { getBrandConfig } from "@/lib/brand";
 
 const chapters = {
   physics: ["不确定", "力与运动", "能量动量", "电场", "磁场", "电路", "实验"],
@@ -20,6 +21,7 @@ export default function AnalysisPage() {
 }
 
 function AnalysisContent() {
+  const brand = getBrandConfig();
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialSubject = searchParams.get("subject") === "chemistry" ? "chemistry" : "physics";
@@ -131,8 +133,8 @@ function AnalysisContent() {
       <header className="topbar">
         <div className="topbar-inner">
           <Link className="brand" href="/">
-            <span className="brand-mark">AI</span>
-            <span>高二物化错题陪练</span>
+            {brand.logoUrl ? <img alt={brand.appName} src={brand.logoUrl} style={{ borderRadius: 8, height: 32, objectFit: "contain", width: 32 }} /> : <span className="brand-mark">AI</span>}
+            <span>{brand.appName}</span>
           </Link>
           <nav className="nav-links">
             <Link href="/">首页</Link>
