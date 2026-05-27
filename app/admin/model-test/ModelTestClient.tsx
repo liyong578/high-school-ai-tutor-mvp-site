@@ -122,6 +122,7 @@ export default function ModelTestClient() {
           `- 人工标记：${marks[item.id] || "未标记"}`,
           `- 备注：${notes[item.id] || ""}`,
           report ? `- 本题考点：${report.topicCard.knowledgePoints.join("、")}` : `- 错误：${item.message || "该模型未配置或调用失败。"}`,
+          report?.choiceAnswer ? `- 选择题答案：${report.choiceAnswer.correctOption}，${report.choiceAnswer.reason}` : "",
           report ? `- 错因判断：${report.errorDiagnosis.tags.join("、")}；${report.errorDiagnosis.reason}` : "",
           report ? `- 家长一句话：${report.reviewAdvice.parentSummary || ""}` : ""
         ]
@@ -240,6 +241,7 @@ function ModelReport({ report }: { report: StudyReport }) {
   return (
     <div className="flow-list">
       <p><strong>本题考点：</strong>{report.topicCard.knowledgePoints.join("、")}</p>
+      {report.choiceAnswer ? <p><strong>选择题答案：</strong>{report.choiceAnswer.correctOption}。{report.choiceAnswer.reason}</p> : null}
       <p><strong>错因判断：</strong>{report.errorDiagnosis.tags.join("、")}。{report.errorDiagnosis.reason}</p>
       <p><strong>核心概念解释：</strong>{report.conceptCard.oneSentence}</p>
       <div>
