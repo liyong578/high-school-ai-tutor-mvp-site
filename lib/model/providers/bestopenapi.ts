@@ -18,8 +18,9 @@ export const bestOpenApiProvider: ModelProvider = {
     return callOpenAICompatibleModel(input, {
       apiKey,
       baseUrl,
-      model: process.env.BESTOPENAPI_MODEL || "claude-sonnet-4-6",
-      providerName: "BestOpenAPI"
+      model: process.env.BESTOPENAPI_MODEL || "deepseek-v3.2",
+      providerName: "BestOpenAPI",
+      jsonMode: false
     });
   }
 };
