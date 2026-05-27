@@ -5,8 +5,8 @@
 ## 已实现功能
 
 - 首页：物理错题陪练、化学错题陪练两个入口
-- 题目分析页：科目选择、文字题目输入、学生当时做法、卡住点输入、图片 OCR、开始错题诊断
-- 图片题目识别：支持上传 jpg / jpeg / png / webp，调用 BestOpenAPI 视觉模型识别成可编辑文本后再诊断
+- 题目分析页：科目选择、手动输入错题、拍照识题、学生当时做法、卡住点输入、开始错题诊断
+- 视觉大模型拍照识题：支持上传 jpg / jpeg / png / webp，调用 BestOpenAPI 视觉模型识别题干、选项、公式、单位和图示说明，填入可编辑文本框后再诊断
 - 错题诊断报告页：本题考什么、你为什么会错、概念怎么理解、正确解题路径、同类题训练、家长一句话报告
 - 内部模型评测页：`/admin/model-test`，用于同题对比默认模型、DeepSeek、Kimi、OpenAI、BestOpenAPI、Mock 的讲解质量
 - 品牌配置：支持通过环境变量更换系统名称、副标题、描述、Logo、品牌色和联系方式，方便机构独立部署
@@ -38,6 +38,50 @@ CONTACT_PHONE=机构联系电话
 
 这些配置会影响首页、顶部导航、页面标题、网页描述、品牌 Logo、主要按钮颜色和联系方式展示。更完整的机构部署说明见 `RESELLER_DEPLOYMENT.md`，未来多机构能力预留见 `MULTI_TENANT_PLAN.md`。
 
+## 图片识别配置
+
+图片识别已经升级为“视觉大模型拍照识题”。流程是：
+
+```txt
+学生上传题目图片
+视觉模型识别题干、选项、公式、图示说明
+识别结果自动填入可编辑文本框
+学生检查或修改识别结果
+学生点击“开始错题诊断”
+继续走 /api/diagnose 生成错题报告
+```
+
+图片不会被直接诊断，必须先识别成可编辑文本。学生检查文字无误后，再点击“开始错题诊断”。
+
+`/api/ocr` 支持：
+
+- 图片格式：jpg / jpeg / png / webp
+- 图片大小：5MB 以内，超过会提示“图片过大，请压缩后再上传。”
+- 图片处理：只在本次请求中转成 base64 data URL，不保存到公开目录，不写入 GitHub
+- 返回字段：`success`、`extractedText`、`subjectGuess`、`provider`、`model`
+
+在 Vercel Environment Variables 中配置：
+
+```txt
+OCR_PROVIDER=bestopenapi
+BESTOPENAPI_VISION_MODEL=gpt-4o-mini
+```
+
+同时复用原来的 BestOpenAPI 配置：
+
+```txt
+BESTOPENAPI_API_KEY=你的 BestOpenAPI API Key
+BESTOPENAPI_BASE_URL=https://newapi.dkyx.cc/v1
+```
+
+说明：
+
+- 文字诊断模型由 `BESTOPENAPI_MODEL` 控制。
+- 图片识别模型由 `BESTOPENAPI_VISION_MODEL` 控制。
+- `BESTOPENAPI_VISION_MODEL` 必须是怪兽 API 中支持图片输入、并兼容 OpenAI `image_url` 消息格式的视觉或多模态模型。
+- 如果未配置 `OCR_PROVIDER` 或 `BESTOPENAPI_VISION_MODEL`，图片识别会提示手动输入，不影响文字诊断功能。
+- API Key 只放在 Vercel 后端环境变量中，不暴露到前端。
+
 ## 内部模型评测页面
 
 页面地址：
@@ -52,45 +96,7 @@ CONTACT_PHONE=机构联系电话
 MODEL_TEST_PASSWORD=你的内部测试密码
 ```
 
-如果未配置 `MODEL_TEST_PASSWORD`，页面会提示需要先配置环境变量。
-
-该页面用于内部测试，不面向学生。它支持：
-
-- 输入同一道物理/化学错题
-- 选择当前默认模型、DeepSeek、Kimi、OpenAI、BestOpenAPI、Mock
-- 同时请求多个模型并展示错题诊断报告
-- 人工标记：好，可以用 / 一般，需要改 / 有明显错误
-- 添加备注
-- 复制为 Markdown 或查看 JSON
-
-第一版不会把评测结果保存到数据库，只在当前页面展示和导出。
-
-## 图片识别配置
-
-图片不会被直接诊断，必须先识别成可编辑文本。学生检查文字无误后，再点击“开始错题诊断”。
-
-`/api/ocr` 支持：
-
-- 图片格式：jpg / jpeg / png / webp
-- 图片大小：5MB 以内
-- 图片处理：只在本次请求中转成 base64 data URL，不保存到公开目录，不写入 GitHub
-
-在 Vercel 中配置：
-
-```txt
-OCR_PROVIDER=bestopenapi
-BESTOPENAPI_API_KEY=你的 BestOpenAPI API Key
-BESTOPENAPI_BASE_URL=https://newapi.dkyx.cc/v1
-BESTOPENAPI_VISION_MODEL=支持图片输入的模型名
-```
-
-`BESTOPENAPI_VISION_MODEL` 必须是怪兽 API 中支持图片输入、并兼容 OpenAI `image_url` 消息格式的视觉或多模态模型。
-
-未配置视觉模型时，网站不会崩溃，会返回：
-
-```txt
-图片识别接口待接入，请先手动输入题目文字。
-```
+如果未配置 `MODEL_TEST_PASSWORD`，页面会提示需要先配置环境变量。第一版不会把评测结果保存到数据库，只在当前页面展示和导出。
 
 ## AI_PROVIDER 支持值
 
@@ -108,12 +114,6 @@ claude
 gemini
 ```
 
-## Mock
-
-```txt
-AI_PROVIDER=mock
-```
-
 ## BestOpenAPI 文字诊断
 
 ```txt
@@ -121,6 +121,12 @@ AI_PROVIDER=bestopenapi
 BESTOPENAPI_API_KEY=你的 BestOpenAPI API Key
 BESTOPENAPI_BASE_URL=服务商提供的完整 Base URL
 BESTOPENAPI_MODEL=支持 /v1/chat/completions 的模型名
+```
+
+## Mock
+
+```txt
+AI_PROVIDER=mock
 ```
 
 ## 其他模型
