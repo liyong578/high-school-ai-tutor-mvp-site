@@ -3,20 +3,98 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { mockReport } from "@/lib/mockReport";
-import type { ChoiceAnswer, StudyReport } from "@/lib/types";
+import type { ChoiceAnswer, PracticeQuestion, StudyReport } from "@/lib/types";
 
-const practiceTypes = ["基础巩固题", "变式训练题", "易错陷阱题"];
+type PracticeState = {
+  studentAnswer: string;
+  studentReasoning: string;
+  feedback: string;
+  hintLevel: 0 | 1 | 2;
+  showSolution: boolean;
+  loading: boolean;
+};
+
+const defaultPracticeState: PracticeState = {
+  studentAnswer: "",
+  studentReasoning: "",
+  feedback: "",
+  hintLevel: 0,
+  showSolution: false,
+  loading: false
+};
 
 export default function ReportClient() {
   const [report, setReport] = useState<StudyReport | null>(null);
+  const [originalQuestion, setOriginalQuestion] = useState("");
+  const [practiceStates, setPracticeStates] = useState<Record<string, PracticeState>>({});
 
   useEffect(() => {
     const stored = sessionStorage.getItem("latestStudyReport");
+    const storedQuestion = sessionStorage.getItem("latestQuestionText") || "";
     setReport(stored ? JSON.parse(stored) : mockReport("physics", "不确定"));
+    setOriginalQuestion(storedQuestion);
   }, []);
 
   if (!report) {
     return <div className="container">正在加载错题诊断报告...</div>;
+  }
+
+  function updatePracticeState(id: string, patch: Partial<PracticeState>) {
+    setPracticeStates((current) => ({
+      ...current,
+      [id]: { ...(current[id] || defaultPracticeState), ...patch }
+    }));
+  }
+
+  async function handlePracticeSubmit(item: PracticeQuestion) {
+    const state = practiceStates[item.id] || defaultPracticeState;
+
+    if (!state.studentAnswer.trim()) {
+      updatePracticeState(item.id, { feedback: "请先写下你的答案或选项。" });
+      return;
+    }
+
+    updatePracticeState(item.id, { loading: true, feedback: "正在判断你的答案和思路..." });
+
+    try {
+      const response = await fetch("/api/practice/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          originalQuestion,
+          practiceQuestion: item.question,
+          expectedAnswer: item.expectedAnswer,
+          studentAnswer: state.studentAnswer,
+          studentReasoning: state.studentReasoning,
+          subject: report.topicCard.subject,
+          mistakeTags: report.errorDiagnosis.tags
+        })
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "答案判断失败，请稍后重试。");
+      }
+
+      updatePracticeState(item.id, {
+        loading: false,
+        feedback: [
+          data.isCorrect ? "答案判断：基本正确。" : "答案判断：还不稳。",
+          data.isReasoningCorrect ? "思路判断：思路基本正确。" : "思路判断：还需要修正。",
+          data.feedback,
+          data.nextHint ? `下一步提示：${data.nextHint}` : "",
+          data.stillHasMistakeTag?.length ? `仍需注意：${data.stillHasMistakeTag.join("、")}` : "",
+          data.shouldReviewConcept ? "建议回看概念讲解卡后再试一次。" : ""
+        ]
+          .filter(Boolean)
+          .join("\n")
+      });
+    } catch (error) {
+      updatePracticeState(item.id, {
+        loading: false,
+        feedback: error instanceof Error ? error.message : "答案判断失败，请稍后重试。"
+      });
+    }
   }
 
   return (
@@ -25,7 +103,7 @@ export default function ReportClient() {
         <div>
           <p className="eyebrow">错题诊断报告</p>
           <h1>这道错题的关键，不只是答案。</h1>
-          <p className="lead">下面按考点、选项、错因、概念、解题路径、同类训练和家长报告拆开看。</p>
+          <p className="lead">下面按考点、选项、错因、概念、解题路径、同类题陪练和家长报告拆开看。</p>
         </div>
         <Link className="button secondary" href="/analysis">再诊断一题</Link>
       </div>
@@ -77,18 +155,28 @@ export default function ReportClient() {
         </article>
 
         <article className="card report-card">
-          <h2>同类题训练</h2>
+          <h2>同类题陪练</h2>
           <div className="practice-list">
-            {report.practiceQuestions.map((item, index) => (
-              <details key={`${item.question}-${index}`}>
-                <summary>{item.type || practiceTypes[index] || `同类题 ${index + 1}`}</summary>
-                <p className="practice-body"><strong>题目：</strong>{item.question}</p>
-                <p className="practice-body"><strong>提示：</strong>{item.hint}</p>
-                <p className="practice-body"><strong>答案：</strong>{item.answer}</p>
-                <p className="mistake">易错点：{item.commonTrap}</p>
-              </details>
+            {report.practiceQuestions.map((item) => (
+              <PracticeQuestionCard
+                item={item}
+                key={item.id}
+                onSubmit={() => handlePracticeSubmit(item)}
+                state={practiceStates[item.id] || defaultPracticeState}
+                updateState={(patch) => updatePracticeState(item.id, patch)}
+              />
             ))}
           </div>
+        </article>
+
+        <article className="card report-card">
+          <h2>本轮训练总结</h2>
+          <div className="kv-grid">
+            <div className="kv"><span>已完成</span><strong>{report.practiceSummary?.completedCount ?? 0} 题</strong></div>
+            <div className="kv"><span>答对</span><strong>{report.practiceSummary?.correctCount ?? 0} 题</strong></div>
+          </div>
+          <p><strong>仍需关注：</strong>{report.practiceSummary?.remainingMistakeTags?.join("、") || report.errorDiagnosis.tags.join("、")}</p>
+          <p className="hint-box">{report.practiceSummary?.nextRecommendation || "完成三道同类题后，再回看仍然出错的概念卡。"}</p>
         </article>
 
         <article className="card report-card">
@@ -119,6 +207,56 @@ function ChoiceAnswerCard({ choiceAnswer }: { choiceAnswer: ChoiceAnswer }) {
       </div>
       <p className="mistake">易错提醒：{choiceAnswer.commonTrap}</p>
     </article>
+  );
+}
+
+function PracticeQuestionCard({
+  item,
+  state,
+  updateState,
+  onSubmit
+}: {
+  item: PracticeQuestion;
+  state: PracticeState;
+  updateState: (patch: Partial<PracticeState>) => void;
+  onSubmit: () => void;
+}) {
+  return (
+    <div className="card report-card" style={{ boxShadow: "none" }}>
+      <div className="tag-list">
+        <span className="tag">{item.title}</span>
+        <span className="tag">{item.relatedMistakeTag}</span>
+      </div>
+      <p><strong>训练目的：</strong>{item.purpose}</p>
+      <p className="practice-body"><strong>题目：</strong>{item.question}</p>
+
+      <div className="field">
+        <label>你的答案/选项</label>
+        <input className="input" value={state.studentAnswer} onChange={(event) => updateState({ studentAnswer: event.target.value })} />
+      </div>
+      <div className="field">
+        <label>你的思路，可选</label>
+        <textarea className="textarea" value={state.studentReasoning} onChange={(event) => updateState({ studentReasoning: event.target.value })} />
+      </div>
+
+      <div className="tag-list">
+        <button className="button" disabled={state.loading} onClick={onSubmit} type="button">{state.loading ? "正在判断..." : "提交答案"}</button>
+        <button className="button secondary" onClick={() => updateState({ hintLevel: Math.max(state.hintLevel, 1) as 1 | 2 })} type="button">给我一点提示</button>
+        <button className="button secondary" onClick={() => updateState({ hintLevel: 2 })} type="button">再提示一点</button>
+        <button className="button secondary" onClick={() => updateState({ showSolution: true })} type="button">查看完整解析</button>
+      </div>
+
+      {state.hintLevel >= 1 ? <p className="hint-box">提示 1：{item.hintLevel1}</p> : null}
+      {state.hintLevel >= 2 ? <p className="hint-box">提示 2：{item.hintLevel2}</p> : null}
+      {state.feedback ? <p className="mistake" style={{ whiteSpace: "pre-line" }}>{state.feedback}</p> : null}
+      {state.showSolution ? (
+        <div className="formula">
+          <p><strong>参考答案：</strong>{item.expectedAnswer}</p>
+          <p><strong>完整解析：</strong>{item.solution}</p>
+          <p><strong>易错点：</strong>{item.commonTrap}</p>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
