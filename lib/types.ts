@@ -33,6 +33,9 @@ export type PracticeQuestion = {
   hintLevel2: string;
   commonTrap: string;
   relatedMistakeTag: string;
+  type?: string;
+  hint?: string;
+  answer?: string;
 };
 
 export type PracticeSummary = {
