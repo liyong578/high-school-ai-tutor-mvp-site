@@ -21,6 +21,27 @@ export type ChoiceAnswer = {
   commonTrap: string;
 };
 
+export type PracticeQuestion = {
+  id: string;
+  level: "basic" | "similar" | "trap";
+  title: "基础巩固题" | "同难度变式题" | "易错陷阱题" | string;
+  purpose: string;
+  question: string;
+  expectedAnswer: string;
+  solution: string;
+  hintLevel1: string;
+  hintLevel2: string;
+  commonTrap: string;
+  relatedMistakeTag: string;
+};
+
+export type PracticeSummary = {
+  completedCount: number;
+  correctCount: number;
+  remainingMistakeTags: string[];
+  nextRecommendation: string;
+};
+
 export type StudyReport = {
   topicCard: {
     subject: "物理" | "化学";
@@ -46,13 +67,8 @@ export type StudyReport = {
     correctUnderstanding: string;
     fixMethod: string;
   };
-  practiceQuestions: Array<{
-    type?: "基础巩固题" | "变式训练题" | "易错陷阱题" | string;
-    question: string;
-    hint: string;
-    answer: string;
-    commonTrap: string;
-  }>;
+  practiceQuestions: PracticeQuestion[];
+  practiceSummary?: PracticeSummary;
   reviewAdvice: {
     weakPoint: string;
     nextStep: string;
