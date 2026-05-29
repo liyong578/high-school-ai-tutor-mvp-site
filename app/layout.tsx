@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getBrandConfig } from "@/lib/brand";
 import "./globals.css";
+import "./report-layout.css";
 
 const brand = getBrandConfig();
 
