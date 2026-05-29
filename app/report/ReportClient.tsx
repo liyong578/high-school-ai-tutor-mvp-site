@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import AppShell from "@/components/AppShell";
+import ToolboxCard from "@/components/ToolboxCard";
 import { mockReport } from "@/lib/mockReport";
 import type { ChoiceAnswer, PracticeQuestion, StudyReport } from "@/lib/types";
 
@@ -100,69 +102,72 @@ export default function ReportClient() {
   }
 
   return (
-    <div className="container">
-      <div className="report-header">
-        <div>
-          <p className="eyebrow">错题诊断报告</p>
-          <h1>这道错题的关键，不只是答案。</h1>
-          <p className="lead">下面按考点、选项、错因、概念、解题路径、同类题陪练和家长报告拆开看。</p>
-        </div>
-        <Link className="button secondary" href="/analysis">再诊断一题</Link>
-      </div>
-
-      <section className="report-grid">
-        <article className="card report-card">
-          <h2>本题考什么</h2>
-          <div className="kv-grid">
-            <div className="kv"><span>科目</span><strong>{currentReport.topicCard.subject}</strong></div>
-            <div className="kv"><span>章节</span><strong>{currentReport.topicCard.chapter}</strong></div>
-            <div className="kv"><span>知识点</span><strong>{currentReport.topicCard.knowledgePoints.join("、")}</strong></div>
-            <div className="kv"><span>难度</span><strong>{currentReport.topicCard.difficulty}</strong></div>
+    <AppShell title="诊断报告">
+      <div className="lh-report-layout">
+        <section className="lh-card lh-report-main-card">
+          <div className="lh-section-head">
+            <h2>错因诊断报告</h2>
+            <p>先理解错在哪里，再进入针对练习</p>
           </div>
-        </article>
+          <div className="lh-stat-grid">
+            <InfoTile label="科目" value={currentReport.topicCard.subject} icon="科" />
+            <InfoTile label="章节" value={currentReport.topicCard.chapter} icon="章" />
+            <InfoTile label="知识点" value={currentReport.topicCard.knowledgePoints.join("、")} icon="点" />
+            <InfoTile label="难度" value={currentReport.topicCard.difficulty} icon="阶" />
+          </div>
+
+          <div className="lh-mistake-preview">
+            <h3>你为什么会错</h3>
+            <div className="lh-tags">
+              {currentReport.errorDiagnosis.tags.map((tag) => <span key={tag}>{tag}</span>)}
+            </div>
+            <p>{currentReport.errorDiagnosis.reason}</p>
+            <p><strong>正确理解：</strong>{currentReport.errorDiagnosis.correctUnderstanding}</p>
+            <p><strong>下次怎么避免：</strong>{currentReport.errorDiagnosis.fixMethod}</p>
+          </div>
+        </section>
 
         {isChoiceAnswerVisible(currentReport.choiceAnswer) ? <ChoiceAnswerCard choiceAnswer={currentReport.choiceAnswer} /> : null}
 
-        <article className="card report-card">
-          <h2>你为什么会错</h2>
-          <div className="tag-list">
-            {currentReport.errorDiagnosis.tags.map((tag) => (
-              <span className="tag" key={tag}>{tag}</span>
-            ))}
+        <section className="lh-card lh-concept-card">
+          <div className="lh-section-head">
+            <h2>这个概念怎么理解</h2>
+            <p>{currentReport.conceptCard.oneSentence}</p>
           </div>
-          <p><strong>为什么错：</strong>{currentReport.errorDiagnosis.reason}</p>
-          <p><strong>正确理解：</strong>{currentReport.errorDiagnosis.correctUnderstanding}</p>
-          <p className="mistake">下次怎么避免：{currentReport.errorDiagnosis.fixMethod}</p>
-        </article>
+          <div className="lh-concept-grid">
+            <div><strong>生活类比</strong><p>{currentReport.conceptCard.lifeAnalogy}</p></div>
+            <div><strong>公式含义</strong><p>{currentReport.conceptCard.formulaMeaning}</p></div>
+            <div><strong>考试怎么考</strong><p>{currentReport.conceptCard.examFocus}</p></div>
+          </div>
+          <div className="lh-tags warning">
+            {currentReport.conceptCard.commonMistakes.map((item) => <span key={item}>{item}</span>)}
+          </div>
+        </section>
 
-        <article className="card report-card">
-          <h2>这个概念怎么理解</h2>
-          <p><strong>一句话：</strong>{currentReport.conceptCard.oneSentence}</p>
-          <p><strong>生活类比：</strong>{currentReport.conceptCard.lifeAnalogy}</p>
-          <div className="formula">{currentReport.conceptCard.formulaMeaning}</div>
-          <div className="mistake">常见误区：{currentReport.conceptCard.commonMistakes.join("；")}</div>
-          <p><strong>考试怎么考：</strong>{currentReport.conceptCard.examFocus}</p>
-        </article>
-
-        <article className="card report-card">
-          <h2>正确解题路径</h2>
-          <ol className="step-list">
-            {currentReport.solutionSteps.map((step) => (
+        <section className="lh-card lh-steps-card">
+          <div className="lh-section-head">
+            <h2>正确解题路径</h2>
+            <p>把题目拆成可执行的短步骤</p>
+          </div>
+          <ol className="lh-step-list">
+            {currentReport.solutionSteps.map((step, index) => (
               <li key={step.name}>
-                <span className="step-name">{step.name}</span>
-                <span>{step.content}</span>
+                <span>{index + 1}</span>
+                <div><strong>{step.name}</strong><p>{step.content}</p></div>
               </li>
             ))}
           </ol>
-        </article>
+        </section>
 
-        <article className="card report-card">
-          <h2>同类题陪练</h2>
-          <div className="practice-list">
+        <section className="lh-card lh-practice-card">
+          <div className="lh-section-head">
+            <h2>针对练习</h2>
+            <p>3 道相似题，巩固薄弱点</p>
+          </div>
+          <div className="lh-practice-cards">
             {currentReport.practiceQuestions.map((item, index) => {
               const itemId = item.id || `practice-${index + 1}`;
               const normalizedItem = { ...item, id: itemId };
-
               return (
                 <PracticeQuestionCard
                   item={normalizedItem}
@@ -174,96 +179,108 @@ export default function ReportClient() {
               );
             })}
           </div>
-        </article>
+        </section>
 
-        <article className="card report-card">
-          <h2>本轮训练总结</h2>
-          <div className="kv-grid">
-            <div className="kv"><span>已完成</span><strong>{currentReport.practiceSummary?.completedCount ?? 0} 题</strong></div>
-            <div className="kv"><span>答对</span><strong>{currentReport.practiceSummary?.correctCount ?? 0} 题</strong></div>
-          </div>
-          <p><strong>仍需关注：</strong>{currentReport.practiceSummary?.remainingMistakeTags?.join("、") || currentReport.errorDiagnosis.tags.join("、")}</p>
-          <p className="hint-box">{currentReport.practiceSummary?.nextRecommendation || "完成三道同类题后，再回看仍然出错的概念卡。"}</p>
-        </article>
+        <ParentSummaryCard report={currentReport} />
+        <ToolboxCard />
+      </div>
+    </AppShell>
+  );
+}
 
-        <article className="card report-card">
-          <h2>家长一句话报告</h2>
-          <p className="formula">{currentReport.reviewAdvice.parentSummary || `本题暴露出孩子对【${currentReport.reviewAdvice.weakPoint}】掌握不稳，建议下一步按同类题继续巩固。`}</p>
-          <p><strong>本次薄弱点：</strong>{currentReport.reviewAdvice.weakPoint}</p>
-          <p><strong>下一步建议：</strong>{currentReport.reviewAdvice.nextStep}</p>
-          <p><strong>训练方向：</strong>{currentReport.reviewAdvice.trainingDirection}</p>
-        </article>
-      </section>
+function InfoTile({ label, value, icon }: { label: string; value: string; icon: string }) {
+  return (
+    <div className="lh-stat-card">
+      <span>{icon}</span>
+      <small>{label}</small>
+      <strong>{value}</strong>
     </div>
   );
 }
 
 function ChoiceAnswerCard({ choiceAnswer }: { choiceAnswer: ChoiceAnswer }) {
   return (
-    <article className="card report-card">
-      <h2>选择题答案</h2>
-      <div className="kv-grid">
-        <div className="kv"><span>正确选项</span><strong>{choiceAnswer.correctOption}</strong></div>
-        <div className="kv"><span>正确答案内容</span><strong>{choiceAnswer.correctContent || "不确定"}</strong></div>
+    <section className="lh-card lh-choice-card">
+      <div className="lh-section-head">
+        <h2>选择题答案</h2>
+        <p>正确选项和每个选项的简析</p>
+      </div>
+      <div className="lh-choice-answer">
+        <span>正确选项</span>
+        <strong>{choiceAnswer.correctOption}</strong>
+        <p>{choiceAnswer.correctContent || "不确定"}</p>
       </div>
       <p><strong>为什么选它：</strong>{choiceAnswer.reason}</p>
-      <div className="practice-list">
+      <div className="lh-option-grid">
         {(["A", "B", "C", "D"] as const).map((option) => (
-          <p className="practice-body" key={option}><strong>{option}：</strong>{choiceAnswer.optionAnalysis?.[option] || "未识别到该选项。"}</p>
+          <div key={option}><strong>{option}</strong><p>{choiceAnswer.optionAnalysis?.[option] || "未识别到该选项。"}</p></div>
         ))}
       </div>
-      <p className="mistake">易错提醒：{choiceAnswer.commonTrap}</p>
-    </article>
+      <span className="lh-trap-tag">易错提醒：{choiceAnswer.commonTrap}</span>
+    </section>
   );
 }
 
-function PracticeQuestionCard({
-  item,
-  state,
-  updateState,
-  onSubmit
-}: {
+function PracticeQuestionCard({ item, state, updateState, onSubmit }: {
   item: PracticeQuestion;
   state: PracticeState;
   updateState: (patch: Partial<PracticeState>) => void;
   onSubmit: () => void;
 }) {
   return (
-    <div className="card report-card" style={{ boxShadow: "none" }}>
-      <div className="tag-list">
-        <span className="tag">{item.title || "同类训练题"}</span>
-        <span className="tag">{item.relatedMistakeTag || "错因巩固"}</span>
+    <article className="lh-practice-item-card">
+      <div className="lh-practice-topline">
+        <span className="lh-row-icon">练</span>
+        <div>
+          <strong>{item.title || "同类训练题"}</strong>
+          <p>{item.purpose || "巩固本题核心考点。"}</p>
+        </div>
+        <span className="lh-level-pill">{item.level === "basic" ? "基础" : item.level === "similar" ? "中等" : "陷阱"}</span>
       </div>
-      <p><strong>训练目的：</strong>{item.purpose || "巩固本题核心考点。"}</p>
-      <p className="practice-body"><strong>题目：</strong>{item.question}</p>
-
+      <p className="lh-question-text">{item.question}</p>
       <div className="field">
         <label>你的答案/选项</label>
         <input className="input" value={state.studentAnswer} onChange={(event) => updateState({ studentAnswer: event.target.value })} />
       </div>
       <div className="field">
         <label>你的思路，可选</label>
-        <textarea className="textarea" value={state.studentReasoning} onChange={(event) => updateState({ studentReasoning: event.target.value })} />
+        <textarea className="textarea compact" value={state.studentReasoning} onChange={(event) => updateState({ studentReasoning: event.target.value })} />
       </div>
-
-      <div className="tag-list">
-        <button className="button" disabled={state.loading} onClick={onSubmit} type="button">{state.loading ? "正在判断..." : "提交答案"}</button>
-        <button className="button secondary" onClick={() => updateState({ hintLevel: Math.max(state.hintLevel, 1) as 1 | 2 })} type="button">给我一点提示</button>
-        <button className="button secondary" onClick={() => updateState({ hintLevel: 2 })} type="button">再提示一点</button>
-        <button className="button secondary" onClick={() => updateState({ showSolution: true })} type="button">查看完整解析</button>
+      <div className="lh-card-actions">
+        <button className="lh-primary-button small" disabled={state.loading} onClick={onSubmit} type="button">{state.loading ? "正在判断..." : "提交答案"}</button>
+        <button className="lh-outline-button small" onClick={() => updateState({ hintLevel: Math.max(state.hintLevel, 1) as 1 | 2 })} type="button">给我一点提示</button>
+        <button className="lh-outline-button small" onClick={() => updateState({ hintLevel: 2 })} type="button">再提示一点</button>
+        <button className="lh-outline-button small" onClick={() => updateState({ showSolution: true })} type="button">查看完整解析</button>
       </div>
-
-      {state.hintLevel >= 1 ? <p className="hint-box">提示 1：{item.hintLevel1 || item.hint || "先找题干中的已知条件和核心考点。"}</p> : null}
-      {state.hintLevel >= 2 ? <p className="hint-box">提示 2：{item.hintLevel2 || "再对照本题错因，检查是否重复犯错。"}</p> : null}
-      {state.feedback ? <p className="mistake" style={{ whiteSpace: "pre-line" }}>{state.feedback}</p> : null}
+      {state.hintLevel >= 1 ? <p className="lh-success-note">提示 1：{item.hintLevel1 || item.hint || "先找题干中的已知条件和核心考点。"}</p> : null}
+      {state.hintLevel >= 2 ? <p className="lh-success-note">提示 2：{item.hintLevel2 || "再对照本题错因，检查是否重复犯错。"}</p> : null}
+      {state.feedback ? <p className="lh-warning-note" style={{ whiteSpace: "pre-line" }}>{state.feedback}</p> : null}
       {state.showSolution ? (
-        <div className="formula">
+        <div className="lh-solution-box">
           <p><strong>参考答案：</strong>{item.expectedAnswer || item.answer || "暂无参考答案。"}</p>
           <p><strong>完整解析：</strong>{item.solution || item.answer || "暂无完整解析。"}</p>
           <p><strong>易错点：</strong>{item.commonTrap || "注意不要重复原错因。"}</p>
         </div>
       ) : null}
-    </div>
+    </article>
+  );
+}
+
+function ParentSummaryCard({ report }: { report: StudyReport }) {
+  return (
+    <section className="lh-card lh-parent-card">
+      <div className="lh-section-head">
+        <h2>家长摘要</h2>
+        <p>家长也能看懂的学习反馈</p>
+      </div>
+      <p>{report.reviewAdvice.parentSummary || `孩子本次主要卡在【${report.reviewAdvice.weakPoint}】，建议先完成 3 道同类题训练，再回看本题解析。`}</p>
+      <div className="lh-parent-lines">
+        <span>本次主要问题：{report.errorDiagnosis.tags.join("、")}</span>
+        <span>当前薄弱点：{report.reviewAdvice.weakPoint}</span>
+        <span>建议方向：{report.reviewAdvice.trainingDirection}</span>
+      </div>
+      <Link className="lh-outline-button" href="/analysis">再诊断一题</Link>
+    </section>
   );
 }
 
