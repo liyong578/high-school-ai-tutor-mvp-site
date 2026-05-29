@@ -2,6 +2,8 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
+import AppShell from "@/components/AppShell";
+import HeroCard from "@/components/HeroCard";
 
 const chapters = {
   physics: ["不确定", "力与运动", "能量动量", "电场", "磁场", "电路", "实验"],
@@ -57,9 +59,7 @@ function AnalysisContent() {
   }, [imageFile]);
 
   useEffect(() => {
-    if (!ocrLoading) {
-      return;
-    }
+    if (!ocrLoading) return;
 
     const startedAt = Date.now();
     setOcrElapsedSeconds(0);
@@ -74,8 +74,8 @@ function AnalysisContent() {
   const tips = useMemo(
     () =>
       subject === "physics"
-        ? ["写清研究对象", "保留你当时的错误列式", "标出卡在受力、方向还是公式"]
-        : ["写清反应条件", "保留你当时的判断依据", "标出卡在平衡、电极还是方程式"],
+        ? ["研究对象", "受力方向", "公式含义"]
+        : ["反应条件", "平衡移动", "方程式关系"],
     [subject]
   );
   const ocrStepIndex = Math.min(3, Math.floor(ocrElapsedSeconds / 5));
@@ -92,15 +92,15 @@ function AnalysisContent() {
       return;
     }
 
-    setOcrMessage("图片已准备好，点击“开始识别图片”。");
+    setOcrMessage("图片已准备好，点击“尝试自动识题”。");
 
     try {
       const compressedFile = await compressImageIfNeeded(file);
       setImageFile(compressedFile);
-      setOcrMessage("图片已准备好，点击“开始识别图片”。");
+      setOcrMessage("图片已准备好，点击“尝试自动识题”。");
     } catch {
       setImageFile(file);
-      setOcrMessage("图片已准备好，点击“开始识别图片”。");
+      setOcrMessage("图片已准备好，点击“尝试自动识题”。");
     }
   }
 
@@ -132,7 +132,7 @@ function AnalysisContent() {
           setSubject(data.subjectGuess);
         }
         setOcrSuccess(true);
-        setOcrMessage("请检查识别结果，确认无误后再开始错题诊断。");
+        setOcrMessage("识别成功，请检查识别结果，确认无误后再开始错题诊断。");
         return;
       }
 
@@ -177,123 +177,89 @@ function AnalysisContent() {
   }
 
   return (
-    <div className="container">
-      <div className="report-header">
-        <div>
-          <p className="eyebrow">{subjectName}错题诊断</p>
-          <h1>把错题、当时的做法和卡住点都交给陪练系统。</h1>
-          <p className="lead">可以手动输入，也可以先上传图片让视觉模型识别成文字。确认文字无误后，再开始诊断。</p>
-        </div>
-      </div>
+    <AppShell title="练会物化">
+      <div className="lh-analysis-grid">
+        <HeroCard />
 
-      <section className="form-wrap">
-        <aside className="card panel">
-          <h2>填写建议</h2>
-          <div className="flow-list">
-            {tips.map((tip, index) => (
-              <div className="flow-item" key={tip}>
-                <span className="number">{index + 1}</span>
-                <strong>{tip}</strong>
-              </div>
-            ))}
+        <form className="lh-card lh-upload-card" onSubmit={handleSubmit}>
+          <div className="lh-section-head">
+            <h2>上传错题，AI帮你诊断</h2>
+            <p>支持 JPG / PNG / WEBP，建议上传清晰题目截图</p>
           </div>
-          <div className="hint-box" style={{ marginTop: 18 }}>
-            图片不会被直接诊断。请先识别成可编辑文本，检查识别结果，确认无误后再开始错题诊断。
-          </div>
-        </aside>
 
-        <form className="card panel" onSubmit={handleSubmit}>
-          <div className="field">
-            <label htmlFor="subject">科目选择</label>
-            <select
-              className="select"
-              id="subject"
-              value={subject}
-              onChange={(event) => {
+          <div className="lh-form-row">
+            <div className="field">
+              <label htmlFor="subject">科目</label>
+              <select className="select" id="subject" value={subject} onChange={(event) => {
                 const next = event.target.value as Subject;
                 setSubject(next);
                 setChapter("不确定");
-              }}
-            >
-              <option value="physics">物理</option>
-              <option value="chemistry">化学</option>
-            </select>
+              }}>
+                <option value="physics">物理</option>
+                <option value="chemistry">化学</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="chapter">章节</label>
+              <select className="select" id="chapter" value={chapter} onChange={(event) => setChapter(event.target.value)}>
+                {chapters[subject].map((item) => <option key={item}>{item}</option>)}
+              </select>
+            </div>
           </div>
 
-          <div className="field">
-            <label htmlFor="chapter">章节方向</label>
-            <select className="select" id="chapter" value={chapter} onChange={(event) => setChapter(event.target.value)}>
-              {chapters[subject].map((item) => (
-                <option key={item}>{item}</option>
-              ))}
-            </select>
+          <div className="lh-upload-drop">
+            <span className="lh-upload-icon">图</span>
+            <strong>上传错题图片</strong>
+            <p>先识别成可编辑文字，再开始诊断。</p>
+            <label className="lh-primary-button" htmlFor="questionImage">上传错题图片</label>
+            <input accept="image/jpeg,image/png,image/webp" id="questionImage" onChange={handleImageChange} style={{ display: "none" }} type="file" />
           </div>
 
-          <div className="field">
-            <label>入口二：拍照识题</label>
-            <label className="button secondary" htmlFor="questionImage" style={{ width: "fit-content" }}>
-              上传图片并自动识题
-            </label>
-            <input
-              accept="image/jpeg,image/png,image/webp"
-              id="questionImage"
-              onChange={handleImageChange}
-              style={{ display: "none" }}
-              type="file"
-            />
-            {imagePreview ? (
-              <div className={`image-preview-wrap${ocrLoading ? " scanning" : ""}`}>
-                <img alt="题目图片预览" src={imagePreview} />
-              </div>
-            ) : null}
-            <button className="button secondary" disabled={!imageFile || ocrLoading} onClick={handleRecognizeImage} type="button">
-              {ocrLoading ? "陪练正在读题…" : "开始识别图片"}
-            </button>
-            {ocrLoading ? <OcrWaitingCard message={ocrWaitMessage} stepIndex={ocrStepIndex} /> : null}
-            {!ocrLoading && ocrMessage ? <p className={ocrSuccess ? "hint-box" : "mistake"} style={{ whiteSpace: "pre-line" }}>{ocrMessage}</p> : null}
-          </div>
+          <button className="lh-outline-button" disabled={!imageFile || ocrLoading} onClick={handleRecognizeImage} type="button">
+            {ocrLoading ? "陪练正在读题…" : "尝试自动识题"}
+          </button>
+          {ocrLoading ? <OcrWaitingCard message={ocrWaitMessage} stepIndex={ocrStepIndex} /> : null}
+          {!ocrLoading && ocrMessage ? <p className={ocrSuccess ? "lh-success-note" : "lh-warning-note"}>{ocrMessage}</p> : null}
 
           <div className="field">
-            <label htmlFor="question">入口一：手动输入错题</label>
-            {ocrSuccess ? <p className="hint-box">请检查识别结果，确认无误后再开始错题诊断。</p> : null}
-            <textarea
-              className="textarea"
-              id="question"
-              placeholder="粘贴/输入你的错题。把题干、选项、图像文字描述、已知条件都放进来。图片识别结果也会填到这里，确认后可以手动修改。"
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
-            />
+            <label htmlFor="question">粘贴或输入题目内容（支持公式、文字）</label>
+            <textarea className="textarea" id="question" placeholder="把题干、选项、公式、图示文字描述和已知条件都放进来。" value={question} onChange={(event) => setQuestion(event.target.value)} />
           </div>
 
           <div className="field">
             <label htmlFor="studentAnswer">你当时是怎么做的？</label>
-            <textarea
-              className="textarea"
-              id="studentAnswer"
-              placeholder="写下你当时的答案、列式、判断依据或错误思路。"
-              value={studentAnswer}
-              onChange={(event) => setStudentAnswer(event.target.value)}
-            />
+            <textarea className="textarea compact" id="studentAnswer" placeholder="写下你的答案、列式或错误思路。" value={studentAnswer} onChange={(event) => setStudentAnswer(event.target.value)} />
           </div>
 
           <div className="field">
             <label htmlFor="stuckPoint">你卡在哪一步？</label>
-            <textarea
-              className="textarea"
-              id="stuckPoint"
-              placeholder="例如：不知道选哪个公式、方向总判断反、平衡移动不会看条件。"
-              value={stuckPoint}
-              onChange={(event) => setStuckPoint(event.target.value)}
-            />
+            <textarea className="textarea compact" id="stuckPoint" placeholder="例如：方向判断、受力分析、平衡移动、方程式配平。" value={stuckPoint} onChange={(event) => setStuckPoint(event.target.value)} />
           </div>
 
           {error ? <p className="mistake">{error}</p> : null}
-          <button className="button" disabled={loading} type="submit">
-            {loading ? "正在生成错题诊断报告……" : "开始错题诊断"}
-          </button>
+          <button className="lh-primary-button" disabled={loading} type="submit">{loading ? "正在生成错题诊断报告…" : "开始错题诊断"}</button>
         </form>
-      </section>
-    </div>
+
+        <aside className="lh-card lh-preview-card">
+          <div className="lh-section-head">
+            <h2>题目预览</h2>
+            <p>{ocrSuccess ? "识别成功" : imageFile ? "等待识别或手动输入" : "还未上传图片"}</p>
+          </div>
+          {imagePreview ? (
+            <div className={`image-preview-wrap${ocrLoading ? " scanning" : ""}`}>
+              <img alt="题目图片预览" src={imagePreview} />
+            </div>
+          ) : (
+            <div className="lh-empty-preview">上传后这里会显示题目缩略图</div>
+          )}
+          <div className="lh-tags">
+            <span>{subjectName}</span>
+            {tips.map((tip) => <span key={tip}>{tip}</span>)}
+          </div>
+          <label className="lh-outline-button" htmlFor="questionImage">重新上传</label>
+        </aside>
+      </div>
+    </AppShell>
   );
 }
 
@@ -310,18 +276,14 @@ function OcrWaitingCard({ message, stepIndex }: { message: string; stepIndex: nu
         </div>
       </div>
       <div className="ocr-steps">
-        {steps.map((step, index) => (
-          <span className={index <= Math.min(stepIndex, 2) ? "active" : ""} key={step}>{step}</span>
-        ))}
+        {steps.map((step, index) => <span className={index <= Math.min(stepIndex, 2) ? "active" : ""} key={step}>{step}</span>)}
       </div>
     </div>
   );
 }
 
 async function compressImageIfNeeded(file: File) {
-  if (file.size <= 800 * 1024 || !file.type.startsWith("image/")) {
-    return file;
-  }
+  if (file.size <= 800 * 1024 || !file.type.startsWith("image/")) return file;
 
   const bitmap = await createImageBitmap(file);
   const maxSide = 1280;
@@ -347,9 +309,7 @@ async function compressImageIfNeeded(file: File) {
     blob = await canvasToBlob(canvas, "image/jpeg", quality);
   }
 
-  if (blob.size >= file.size) {
-    return file;
-  }
+  if (blob.size >= file.size) return file;
 
   return new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), { type: blob.type });
 }
@@ -357,11 +317,8 @@ async function compressImageIfNeeded(file: File) {
 function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number) {
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => {
-      if (blob) {
-        resolve(blob);
-      } else {
-        reject(new Error("图片压缩失败"));
-      }
+      if (blob) resolve(blob);
+      else reject(new Error("图片压缩失败"));
     }, type, quality);
   });
 }
