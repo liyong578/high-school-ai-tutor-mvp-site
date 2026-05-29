@@ -8,7 +8,13 @@ const chapters = {
   chemistry: ["不确定", "化学反应原理", "化学平衡", "电化学", "离子反应", "氧化还原", "实验"]
 };
 
-const OCR_SLOW_MESSAGE = "图片识别较慢，可先手动输入题目文字继续诊断。";
+const OCR_WAIT_MESSAGES = [
+  "陪练老师正在读题干…",
+  "正在辨认公式、选项和图示…",
+  "正在把图片整理成可修改文字…",
+  "马上好了，请稍等一下…"
+];
+const OCR_SLOW_MESSAGE = "这张图有点费眼睛，可以继续等，也可以先手动输入题目文字。";
 
 type Subject = "physics" | "chemistry";
 
@@ -32,6 +38,7 @@ function AnalysisContent() {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
   const [ocrLoading, setOcrLoading] = useState(false);
+  const [ocrElapsedSeconds, setOcrElapsedSeconds] = useState(0);
   const [ocrMessage, setOcrMessage] = useState("");
   const [ocrSuccess, setOcrSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -54,11 +61,13 @@ function AnalysisContent() {
       return;
     }
 
-    const timer = window.setTimeout(() => {
-      setOcrMessage((current) => `${current || "正在识别题目图片，通常需要 5-20 秒……"}\n${OCR_SLOW_MESSAGE}`);
-    }, 25000);
+    const startedAt = Date.now();
+    setOcrElapsedSeconds(0);
+    const timer = window.setInterval(() => {
+      setOcrElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
 
-    return () => window.clearTimeout(timer);
+    return () => window.clearInterval(timer);
   }, [ocrLoading]);
 
   const subjectName = subject === "physics" ? "物理" : "化学";
@@ -69,10 +78,13 @@ function AnalysisContent() {
         : ["写清反应条件", "保留你当时的判断依据", "标出卡在平衡、电极还是方程式"],
     [subject]
   );
+  const ocrStepIndex = Math.min(3, Math.floor(ocrElapsedSeconds / 5));
+  const ocrWaitMessage = ocrElapsedSeconds >= 20 ? OCR_SLOW_MESSAGE : OCR_WAIT_MESSAGES[ocrStepIndex];
 
   async function handleImageChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] || null;
     setOcrSuccess(false);
+    setOcrElapsedSeconds(0);
 
     if (!file) {
       setImageFile(null);
@@ -80,15 +92,15 @@ function AnalysisContent() {
       return;
     }
 
-    setOcrMessage(file.size > 1024 * 1024 ? "图片较大，正在压缩后再识别。" : "图片已上传。请点击“开始识别图片”，识别后先检查文字再诊断。");
+    setOcrMessage("图片已准备好，点击“开始识别图片”。");
 
     try {
       const compressedFile = await compressImageIfNeeded(file);
       setImageFile(compressedFile);
-      setOcrMessage(compressedFile.size < file.size ? "图片已压缩并上传。请点击“开始识别图片”，识别后先检查文字再诊断。" : "图片已上传。请点击“开始识别图片”，识别后先检查文字再诊断。");
+      setOcrMessage("图片已准备好，点击“开始识别图片”。");
     } catch {
       setImageFile(file);
-      setOcrMessage("图片已上传。请点击“开始识别图片”，识别后先检查文字再诊断。");
+      setOcrMessage("图片已准备好，点击“开始识别图片”。");
     }
   }
 
@@ -100,7 +112,8 @@ function AnalysisContent() {
     }
 
     setOcrLoading(true);
-    setOcrMessage("正在识别题目图片，通常需要 5-20 秒……");
+    setOcrElapsedSeconds(0);
+    setOcrMessage("");
     setOcrSuccess(false);
 
     try {
@@ -153,6 +166,7 @@ function AnalysisContent() {
         throw new Error(data.message || "错题诊断失败，请稍后重试。");
       }
 
+      sessionStorage.setItem("latestQuestionText", question);
       sessionStorage.setItem("latestStudyReport", JSON.stringify(data.report));
       router.push("/report");
     } catch (err) {
@@ -228,16 +242,15 @@ function AnalysisContent() {
               type="file"
             />
             {imagePreview ? (
-              <img
-                alt="题目图片预览"
-                src={imagePreview}
-                style={{ border: "1px solid var(--line)", borderRadius: 8, maxHeight: 260, objectFit: "contain", width: "100%" }}
-              />
+              <div className={`image-preview-wrap${ocrLoading ? " scanning" : ""}`}>
+                <img alt="题目图片预览" src={imagePreview} />
+              </div>
             ) : null}
             <button className="button secondary" disabled={!imageFile || ocrLoading} onClick={handleRecognizeImage} type="button">
-              {ocrLoading ? "正在识别题目图片，通常需要 5-20 秒……" : "开始识别图片"}
+              {ocrLoading ? "陪练正在读题…" : "开始识别图片"}
             </button>
-            {ocrMessage ? <p className={ocrSuccess ? "hint-box" : "mistake"} style={{ whiteSpace: "pre-line" }}>{ocrMessage}</p> : null}
+            {ocrLoading ? <OcrWaitingCard message={ocrWaitMessage} stepIndex={ocrStepIndex} /> : null}
+            {!ocrLoading && ocrMessage ? <p className={ocrSuccess ? "hint-box" : "mistake"} style={{ whiteSpace: "pre-line" }}>{ocrMessage}</p> : null}
           </div>
 
           <div className="field">
@@ -284,13 +297,34 @@ function AnalysisContent() {
   );
 }
 
+function OcrWaitingCard({ message, stepIndex }: { message: string; stepIndex: number }) {
+  const steps = ["读题干", "识别公式", "整理文字"];
+
+  return (
+    <div className="ocr-wait-card">
+      <div className="ocr-wait-head">
+        <span className="ocr-pulse" />
+        <div>
+          <strong>正在识别题目</strong>
+          <p>{message}</p>
+        </div>
+      </div>
+      <div className="ocr-steps">
+        {steps.map((step, index) => (
+          <span className={index <= Math.min(stepIndex, 2) ? "active" : ""} key={step}>{step}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 async function compressImageIfNeeded(file: File) {
-  if (file.size <= 1024 * 1024 || !file.type.startsWith("image/")) {
+  if (file.size <= 800 * 1024 || !file.type.startsWith("image/")) {
     return file;
   }
 
   const bitmap = await createImageBitmap(file);
-  const maxSide = 1600;
+  const maxSide = 1280;
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
@@ -305,10 +339,10 @@ async function compressImageIfNeeded(file: File) {
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
 
-  let quality = 0.82;
-  let blob = await canvasToBlob(canvas, file.type === "image/png" ? "image/jpeg" : file.type, quality);
+  let quality = 0.78;
+  let blob = await canvasToBlob(canvas, "image/jpeg", quality);
 
-  while (blob.size > 1024 * 1024 && quality > 0.56) {
+  while (blob.size > 800 * 1024 && quality > 0.52) {
     quality -= 0.08;
     blob = await canvasToBlob(canvas, "image/jpeg", quality);
   }
