@@ -1,106 +1,95 @@
-import type { CSSProperties } from "react";
 import Link from "next/link";
-import BrandHeader from "@/components/BrandHeader";
-import { getBrandConfig } from "@/lib/brand";
+import AppShell from "@/components/AppShell";
+import HeroCard from "@/components/HeroCard";
+import ToolboxCard from "@/components/ToolboxCard";
 
-const subjects = [
-  {
-    href: "/physics",
-    title: "物理错题陪练",
-    icon: "力",
-    className: "physics",
-    desc: "聚焦研究对象、受力分析、运动过程、能量关系、电场磁场和电路错题。",
-    tags: ["研究对象", "受力分析", "方向判断", "能量关系"]
-  },
-  {
-    href: "/chemistry",
-    title: "化学错题陪练",
-    icon: "化",
-    className: "chemistry",
-    desc: "聚焦平衡移动、电极判断、离子关系、氧化还原、方程式和实验现象错题。",
-    tags: ["平衡移动", "电极判断", "离子关系", "实验现象"]
-  }
+const reportStats = [
+  { label: "科目", value: "物理 / 化学", icon: "科" },
+  { label: "章节", value: "自动识别", icon: "章" },
+  { label: "知识点", value: "错因定位", icon: "点" },
+  { label: "难度", value: "分层训练", icon: "阶" }
 ];
 
-const sellingPoints = ["输入一道错题", "AI 找出错因", "一步步讲清思路", "生成同类题训练", "给出家长一句话报告"];
-
-const modelStatus = [
-  { name: "Mock", status: "已支持" },
-  { name: "DeepSeek", status: "已支持真实 API" },
-  { name: "Kimi / Moonshot", status: "已支持真实 API，缺 Key 自动 Mock" },
-  { name: "OpenAI", status: "已支持真实 API" },
-  { name: "BestOpenAPI", status: "OpenAI-compatible，需要配置 Base URL" },
-  { name: "通义千问", status: "预留接口" },
-  { name: "豆包", status: "预留接口" },
-  { name: "智谱", status: "预留接口" },
-  { name: "腾讯混元", status: "预留接口" },
-  { name: "Claude", status: "预留接口" },
-  { name: "Gemini", status: "预留接口" }
+const practiceItems = [
+  { title: "基础巩固题", desc: "先确认核心概念是否理解", tag: "基础" },
+  { title: "同难度变式题", desc: "换情境练同一个考点", tag: "中等" },
+  { title: "易错陷阱题", desc: "专门检查是否还会犯原错", tag: "进阶" }
 ];
 
 export default function HomePage() {
-  const brand = getBrandConfig();
-
   return (
-    <main className="shell" style={{ "--brand-color": brand.brandColor } as CSSProperties}>
-      <BrandHeader links={[{ href: "/analysis?subject=physics", label: "物理错题" }, { href: "/analysis?subject=chemistry", label: "化学错题" }]} />
-      <div className="container">
-        <section className="hero">
-          <div>
-            <p className="eyebrow">高二物化 · 错题诊断 · 同类训练</p>
-            <h1>{brand.appName}</h1>
-            <p className="lead">{brand.appSubtitle}</p>
-            <p className="lead" style={{ marginTop: 12, fontSize: 16 }}>{brand.appDescription}</p>
-            <div className="subject-grid">
-              {subjects.map((subject) => (
-                <Link className="card subject-card" href={subject.href} key={subject.title}>
-                  <div className="subject-title">
-                    <span className={`subject-icon ${subject.className}`}>{subject.icon}</span>
-                    {subject.title}
-                  </div>
-                  <p className="lead" style={{ fontSize: 15 }}>{subject.desc}</p>
-                  <div className="tag-list">
-                    {subject.tags.map((tag) => (
-                      <span className="tag" key={tag}>{tag}</span>
-                    ))}
-                  </div>
-                  <span className="button secondary">开始错题诊断</span>
-                </Link>
-              ))}
-            </div>
+    <AppShell title="练会物化">
+      <div className="lh-dashboard-grid">
+        <HeroCard />
+
+        <section className="lh-card lh-upload-home-card">
+          <div className="lh-section-head">
+            <h2>上传错题，AI帮你诊断</h2>
+            <p>支持 JPG / PNG / WEBP，建议上传清晰题目截图</p>
           </div>
-          <aside className="card flow-card">
-            <h2>一份错题诊断，会做这些事</h2>
-            <div className="flow-list">
-              {sellingPoints.map((item, index) => (
-                <div className="flow-item" key={item}>
-                  <span className="number">{index + 1}</span>
-                  <strong>{item}</strong>
-                </div>
-              ))}
-            </div>
-            {(brand.contactWechat || brand.contactPhone) ? (
-              <div className="hint-box" style={{ marginTop: 18 }}>
-                {brand.contactWechat ? <p>微信：{brand.contactWechat}</p> : null}
-                {brand.contactPhone ? <p>电话：{brand.contactPhone}</p> : null}
-              </div>
-            ) : null}
-          </aside>
+          <div className="lh-upload-zone">
+            <span className="lh-upload-icon">图</span>
+            <strong>上传错题图片</strong>
+            <p>识别后会先变成可修改文字，再开始诊断。</p>
+            <Link className="lh-primary-button" href="/analysis?subject=physics">开始诊断</Link>
+          </div>
         </section>
 
-        <details className="card model-panel">
-          <summary>模型适配状态</summary>
-          <p className="lead" style={{ fontSize: 14, marginTop: 12 }}>后端保留多模型 provider，可按 Vercel 环境变量切换。</p>
-          <div className="model-grid" style={{ marginTop: 16 }}>
-            {modelStatus.map((model) => (
-              <div className="model-item" key={model.name}>
-                <strong>{model.name}</strong>
-                <span>{model.status}</span>
+        <section className="lh-card lh-report-preview-card">
+          <div className="lh-section-head">
+            <h2>错因诊断报告</h2>
+            <p>先理解错在哪里，再进入针对练习</p>
+          </div>
+          <div className="lh-stat-grid">
+            {reportStats.map((item) => (
+              <div className="lh-stat-card" key={item.label}>
+                <span>{item.icon}</span>
+                <small>{item.label}</small>
+                <strong>{item.value}</strong>
               </div>
             ))}
           </div>
-        </details>
+          <div className="lh-mistake-preview">
+            <h3>你为什么会错</h3>
+            <div className="lh-tags">
+              <span>概念混淆</span>
+              <span>受力分析漏力</span>
+              <span>条件判断遗漏</span>
+            </div>
+            <p>系统会结合你的答案和卡住点，定位真正的错因，而不是只给最终答案。</p>
+          </div>
+        </section>
+
+        <section className="lh-card lh-practice-preview-card">
+          <div className="lh-section-head">
+            <h2>针对练习</h2>
+            <p>为你推荐 3 道相似题，巩固薄弱点</p>
+          </div>
+          <div className="lh-practice-preview-list">
+            {practiceItems.map((item) => (
+              <div className="lh-practice-row" key={item.title}>
+                <span className="lh-row-icon">练</span>
+                <div>
+                  <strong>{item.title}</strong>
+                  <p>{item.desc}</p>
+                </div>
+                <span className="lh-level-pill">{item.tag}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="lh-card lh-parent-card">
+          <div className="lh-section-head">
+            <h2>家长摘要</h2>
+            <p>家长也能看懂的学习反馈</p>
+          </div>
+          <p>孩子本次主要卡在【受力分析】和【概念理解】，建议先完成 3 道同类题训练，再回看本题解析。</p>
+          <Link className="lh-outline-button" href="/report">查看完整学情报告</Link>
+        </section>
+
+        <ToolboxCard />
       </div>
-    </main>
+    </AppShell>
   );
 }
