@@ -39,6 +39,8 @@ export default function ReportClient() {
     return <div className="container">正在加载错题诊断报告...</div>;
   }
 
+  const currentReport = report;
+
   function updatePracticeState(id: string, patch: Partial<PracticeState>) {
     setPracticeStates((current) => ({
       ...current,
@@ -66,8 +68,8 @@ export default function ReportClient() {
           expectedAnswer: item.expectedAnswer,
           studentAnswer: state.studentAnswer,
           studentReasoning: state.studentReasoning,
-          subject: report.topicCard.subject,
-          mistakeTags: report.errorDiagnosis.tags
+          subject: currentReport.topicCard.subject,
+          mistakeTags: currentReport.errorDiagnosis.tags
         })
       });
       const data = await response.json();
@@ -112,40 +114,40 @@ export default function ReportClient() {
         <article className="card report-card">
           <h2>本题考什么</h2>
           <div className="kv-grid">
-            <div className="kv"><span>科目</span><strong>{report.topicCard.subject}</strong></div>
-            <div className="kv"><span>章节</span><strong>{report.topicCard.chapter}</strong></div>
-            <div className="kv"><span>知识点</span><strong>{report.topicCard.knowledgePoints.join("、")}</strong></div>
-            <div className="kv"><span>难度</span><strong>{report.topicCard.difficulty}</strong></div>
+            <div className="kv"><span>科目</span><strong>{currentReport.topicCard.subject}</strong></div>
+            <div className="kv"><span>章节</span><strong>{currentReport.topicCard.chapter}</strong></div>
+            <div className="kv"><span>知识点</span><strong>{currentReport.topicCard.knowledgePoints.join("、")}</strong></div>
+            <div className="kv"><span>难度</span><strong>{currentReport.topicCard.difficulty}</strong></div>
           </div>
         </article>
 
-        {isChoiceAnswerVisible(report.choiceAnswer) ? <ChoiceAnswerCard choiceAnswer={report.choiceAnswer} /> : null}
+        {isChoiceAnswerVisible(currentReport.choiceAnswer) ? <ChoiceAnswerCard choiceAnswer={currentReport.choiceAnswer} /> : null}
 
         <article className="card report-card">
           <h2>你为什么会错</h2>
           <div className="tag-list">
-            {report.errorDiagnosis.tags.map((tag) => (
+            {currentReport.errorDiagnosis.tags.map((tag) => (
               <span className="tag" key={tag}>{tag}</span>
             ))}
           </div>
-          <p><strong>为什么错：</strong>{report.errorDiagnosis.reason}</p>
-          <p><strong>正确理解：</strong>{report.errorDiagnosis.correctUnderstanding}</p>
-          <p className="mistake">下次怎么避免：{report.errorDiagnosis.fixMethod}</p>
+          <p><strong>为什么错：</strong>{currentReport.errorDiagnosis.reason}</p>
+          <p><strong>正确理解：</strong>{currentReport.errorDiagnosis.correctUnderstanding}</p>
+          <p className="mistake">下次怎么避免：{currentReport.errorDiagnosis.fixMethod}</p>
         </article>
 
         <article className="card report-card">
           <h2>这个概念怎么理解</h2>
-          <p><strong>一句话：</strong>{report.conceptCard.oneSentence}</p>
-          <p><strong>生活类比：</strong>{report.conceptCard.lifeAnalogy}</p>
-          <div className="formula">{report.conceptCard.formulaMeaning}</div>
-          <div className="mistake">常见误区：{report.conceptCard.commonMistakes.join("；")}</div>
-          <p><strong>考试怎么考：</strong>{report.conceptCard.examFocus}</p>
+          <p><strong>一句话：</strong>{currentReport.conceptCard.oneSentence}</p>
+          <p><strong>生活类比：</strong>{currentReport.conceptCard.lifeAnalogy}</p>
+          <div className="formula">{currentReport.conceptCard.formulaMeaning}</div>
+          <div className="mistake">常见误区：{currentReport.conceptCard.commonMistakes.join("；")}</div>
+          <p><strong>考试怎么考：</strong>{currentReport.conceptCard.examFocus}</p>
         </article>
 
         <article className="card report-card">
           <h2>正确解题路径</h2>
           <ol className="step-list">
-            {report.solutionSteps.map((step) => (
+            {currentReport.solutionSteps.map((step) => (
               <li key={step.name}>
                 <span className="step-name">{step.name}</span>
                 <span>{step.content}</span>
@@ -157,34 +159,39 @@ export default function ReportClient() {
         <article className="card report-card">
           <h2>同类题陪练</h2>
           <div className="practice-list">
-            {report.practiceQuestions.map((item) => (
-              <PracticeQuestionCard
-                item={item}
-                key={item.id}
-                onSubmit={() => handlePracticeSubmit(item)}
-                state={practiceStates[item.id] || defaultPracticeState}
-                updateState={(patch) => updatePracticeState(item.id, patch)}
-              />
-            ))}
+            {currentReport.practiceQuestions.map((item, index) => {
+              const itemId = item.id || `practice-${index + 1}`;
+              const normalizedItem = { ...item, id: itemId };
+
+              return (
+                <PracticeQuestionCard
+                  item={normalizedItem}
+                  key={itemId}
+                  onSubmit={() => handlePracticeSubmit(normalizedItem)}
+                  state={practiceStates[itemId] || defaultPracticeState}
+                  updateState={(patch) => updatePracticeState(itemId, patch)}
+                />
+              );
+            })}
           </div>
         </article>
 
         <article className="card report-card">
           <h2>本轮训练总结</h2>
           <div className="kv-grid">
-            <div className="kv"><span>已完成</span><strong>{report.practiceSummary?.completedCount ?? 0} 题</strong></div>
-            <div className="kv"><span>答对</span><strong>{report.practiceSummary?.correctCount ?? 0} 题</strong></div>
+            <div className="kv"><span>已完成</span><strong>{currentReport.practiceSummary?.completedCount ?? 0} 题</strong></div>
+            <div className="kv"><span>答对</span><strong>{currentReport.practiceSummary?.correctCount ?? 0} 题</strong></div>
           </div>
-          <p><strong>仍需关注：</strong>{report.practiceSummary?.remainingMistakeTags?.join("、") || report.errorDiagnosis.tags.join("、")}</p>
-          <p className="hint-box">{report.practiceSummary?.nextRecommendation || "完成三道同类题后，再回看仍然出错的概念卡。"}</p>
+          <p><strong>仍需关注：</strong>{currentReport.practiceSummary?.remainingMistakeTags?.join("、") || currentReport.errorDiagnosis.tags.join("、")}</p>
+          <p className="hint-box">{currentReport.practiceSummary?.nextRecommendation || "完成三道同类题后，再回看仍然出错的概念卡。"}</p>
         </article>
 
         <article className="card report-card">
           <h2>家长一句话报告</h2>
-          <p className="formula">{report.reviewAdvice.parentSummary || `本题暴露出孩子对【${report.reviewAdvice.weakPoint}】掌握不稳，建议下一步按同类题继续巩固。`}</p>
-          <p><strong>本次薄弱点：</strong>{report.reviewAdvice.weakPoint}</p>
-          <p><strong>下一步建议：</strong>{report.reviewAdvice.nextStep}</p>
-          <p><strong>训练方向：</strong>{report.reviewAdvice.trainingDirection}</p>
+          <p className="formula">{currentReport.reviewAdvice.parentSummary || `本题暴露出孩子对【${currentReport.reviewAdvice.weakPoint}】掌握不稳，建议下一步按同类题继续巩固。`}</p>
+          <p><strong>本次薄弱点：</strong>{currentReport.reviewAdvice.weakPoint}</p>
+          <p><strong>下一步建议：</strong>{currentReport.reviewAdvice.nextStep}</p>
+          <p><strong>训练方向：</strong>{currentReport.reviewAdvice.trainingDirection}</p>
         </article>
       </section>
     </div>
@@ -224,10 +231,10 @@ function PracticeQuestionCard({
   return (
     <div className="card report-card" style={{ boxShadow: "none" }}>
       <div className="tag-list">
-        <span className="tag">{item.title}</span>
-        <span className="tag">{item.relatedMistakeTag}</span>
+        <span className="tag">{item.title || "同类训练题"}</span>
+        <span className="tag">{item.relatedMistakeTag || "错因巩固"}</span>
       </div>
-      <p><strong>训练目的：</strong>{item.purpose}</p>
+      <p><strong>训练目的：</strong>{item.purpose || "巩固本题核心考点。"}</p>
       <p className="practice-body"><strong>题目：</strong>{item.question}</p>
 
       <div className="field">
@@ -246,14 +253,14 @@ function PracticeQuestionCard({
         <button className="button secondary" onClick={() => updateState({ showSolution: true })} type="button">查看完整解析</button>
       </div>
 
-      {state.hintLevel >= 1 ? <p className="hint-box">提示 1：{item.hintLevel1}</p> : null}
-      {state.hintLevel >= 2 ? <p className="hint-box">提示 2：{item.hintLevel2}</p> : null}
+      {state.hintLevel >= 1 ? <p className="hint-box">提示 1：{item.hintLevel1 || item.hint || "先找题干中的已知条件和核心考点。"}</p> : null}
+      {state.hintLevel >= 2 ? <p className="hint-box">提示 2：{item.hintLevel2 || "再对照本题错因，检查是否重复犯错。"}</p> : null}
       {state.feedback ? <p className="mistake" style={{ whiteSpace: "pre-line" }}>{state.feedback}</p> : null}
       {state.showSolution ? (
         <div className="formula">
-          <p><strong>参考答案：</strong>{item.expectedAnswer}</p>
-          <p><strong>完整解析：</strong>{item.solution}</p>
-          <p><strong>易错点：</strong>{item.commonTrap}</p>
+          <p><strong>参考答案：</strong>{item.expectedAnswer || item.answer || "暂无参考答案。"}</p>
+          <p><strong>完整解析：</strong>{item.solution || item.answer || "暂无完整解析。"}</p>
+          <p><strong>易错点：</strong>{item.commonTrap || "注意不要重复原错因。"}</p>
         </div>
       ) : null}
     </div>
