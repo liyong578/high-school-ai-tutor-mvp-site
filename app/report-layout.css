@@ -1,0 +1,266 @@
+/* Compact report layout overrides for the Lianhui diagnosis report page. */
+.lh-report-page {
+  align-items: start;
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  margin: 0 auto;
+  max-width: 1360px;
+  width: 100%;
+}
+
+.lh-report-main-column {
+  align-items: start;
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.lh-report-summary-column {
+  align-self: start;
+  min-width: 0;
+}
+
+.lh-report-title-card {
+  background: linear-gradient(135deg, #eff6ff 0%, #ffffff 58%, #ecfdf5 100%);
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  box-shadow: 0 12px 30px rgba(37, 99, 235, 0.08);
+  padding: 22px 24px;
+}
+
+.lh-report-title-card h2 {
+  color: #0f172a;
+  font-size: 30px;
+  letter-spacing: 0;
+  line-height: 1.25;
+  margin: 0 0 8px;
+}
+
+.lh-report-title-card p {
+  color: #475569;
+  line-height: 1.65;
+  margin: 0;
+}
+
+.lh-report-page .lh-card {
+  align-self: start;
+  padding: 20px;
+}
+
+.lh-report-page .lh-report-main-card,
+.lh-report-page .lh-mistake-card,
+.lh-report-page .lh-concept-card,
+.lh-report-page .lh-steps-card,
+.lh-report-page .lh-practice-card,
+.lh-report-page .lh-choice-card,
+.lh-report-page .lh-parent-card {
+  grid-column: auto;
+}
+
+.lh-section-head.compact {
+  margin-bottom: 12px;
+}
+
+.lh-section-head.compact h2 {
+  font-size: 20px;
+  line-height: 1.35;
+  margin: 0 0 6px;
+}
+
+.lh-section-head.compact p {
+  line-height: 1.55;
+  margin: 0;
+}
+
+.lh-report-page .lh-stat-grid.compact {
+  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.lh-report-page .lh-stat-card {
+  padding: 12px;
+}
+
+.lh-compact-text {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.lh-compact-text p {
+  color: #475569;
+  line-height: 1.65;
+  margin: 0;
+}
+
+.lh-choice-answer.compact {
+  align-items: center;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 120px minmax(0, 1fr);
+  margin-bottom: 12px;
+  padding: 14px;
+}
+
+.lh-choice-answer.compact p {
+  color: #475569;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.lh-choice-reason {
+  color: #475569;
+  line-height: 1.65;
+  margin: 0 0 12px;
+}
+
+.lh-option-grid.wide {
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.lh-option-grid.wide div {
+  background: #f8fbff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.lh-option-grid.wide div.correct {
+  background: #ecfdf5;
+  border-color: #86efac;
+}
+
+.lh-option-grid.wide div.correct strong {
+  color: #047857;
+}
+
+.lh-trap-tag {
+  line-height: 1.5;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.lh-step-list.compact {
+  gap: 10px;
+}
+
+.lh-step-list.compact li {
+  align-items: start;
+  padding: 12px;
+}
+
+.lh-step-list.compact p {
+  margin: 4px 0 0;
+}
+
+.lh-practice-item-card.compact {
+  padding: 14px;
+}
+
+.lh-practice-topline.compact {
+  align-items: start;
+  padding: 12px;
+}
+
+.lh-practice-input-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+}
+
+.lh-card-actions.compact {
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.lh-parent-card.sticky {
+  position: sticky;
+  top: 24px;
+}
+
+.lh-summary-stack {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.lh-summary-stack > div {
+  background: #f8fbff;
+  border: 1px solid #e4eefb;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.lh-summary-stack strong {
+  color: #0f172a;
+  display: block;
+  margin-bottom: 8px;
+}
+
+.lh-summary-stack p {
+  color: #475569;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.lh-tags.compact span {
+  font-size: 12px;
+  padding: 6px 9px;
+}
+
+.lh-report-toolbox-wrap {
+  margin: 20px auto 0;
+  max-width: 1360px;
+  width: 100%;
+}
+
+@media (max-width: 1100px) {
+  .lh-report-page {
+    grid-template-columns: 1fr;
+    max-width: 860px;
+  }
+
+  .lh-report-main-column {
+    order: 1;
+  }
+
+  .lh-report-summary-column {
+    order: 2;
+  }
+
+  .lh-parent-card.sticky {
+    position: static;
+  }
+
+  .lh-report-toolbox-wrap {
+    max-width: 860px;
+  }
+}
+
+@media (max-width: 760px) {
+  .lh-report-page {
+    gap: 16px;
+  }
+
+  .lh-report-page .lh-card,
+  .lh-report-title-card {
+    padding: 18px;
+  }
+
+  .lh-report-title-card h2 {
+    font-size: 26px;
+  }
+
+  .lh-report-page .lh-stat-grid.compact,
+  .lh-option-grid.wide,
+  .lh-practice-input-grid,
+  .lh-choice-answer.compact {
+    grid-template-columns: 1fr;
+  }
+
+  .lh-choice-answer.compact {
+    align-items: start;
+  }
+}
