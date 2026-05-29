@@ -22,36 +22,32 @@ const OCR_BASE_URL_MESSAGE = "请检查 BESTOPENAPI_BASE_URL。";
 const OCR_MODEL_MESSAGE = "请检查 BESTOPENAPI_VISION_MODEL。";
 const OCR_BASE64_UNSUPPORTED_MESSAGE = "当前平台不支持 base64 图片输入，需要换视觉模型或改用临时图片 URL。";
 
-const SYSTEM_PROMPT = `你是一个高中物理和化学题目图片识别助手。
-你的任务不是解题，而是从图片中准确提取题目内容。
-只识别题目，不要解题，不要生成报告。
-请尽量保留题干、选项、公式、单位、图示说明、实验装置描述、化学方程式和已知条件。
-如果图片中有模糊或看不清的地方，请用【此处看不清】标注。
-不要直接给答案。
-不要进行解题。
-不要输出错因诊断、概念讲解、同类训练或学习报告。
-只输出题目识别结果。`;
+const SYSTEM_PROMPT = `你是高中物理化学题目图片识别助手。
+只做 OCR 和图示转文字，不解题，不给答案，不生成报告。
+尽量保留题干、选项、公式、单位、已知条件、图示/电路/实验装置说明。
+看不清处用【此处看不清】标注。
+输出简洁纯文本。`;
 
-const USER_PROMPT = `请识别这张图片中的高中物理/化学题目。要求：保留题干、选项、公式、单位、图示信息；不要解题；不要生成报告；输出可供学生确认和修改的纯文本。
-
-请尽量按下面格式输出：
+const USER_PROMPT = `请快速识别图片中的高中物理/化学题目，输出可供学生确认和修改的纯文本。
+不要解题，不要给答案。
+格式：
 科目判断：物理 / 化学 / 不确定
 
 题目内容：
-……
+...
 
 选项：
-A. ……
-B. ……
-C. ……
-D. ……
-如果没有选项，写“无”。
+A. ...
+B. ...
+C. ...
+D. ...
+没有选项写“无”。
 
 图示/实验装置说明：
-如果图片中有图、电路图、函数图像、受力图或实验装置，请用文字描述；如果没有，写“无”。
+没有写“无”。
 
 看不清内容：
-如果没有，写“无”。`;
+没有写“无”。`;
 
 export async function recognizeQuestionImage(input: ImageToTextInput): Promise<ImageToTextResult> {
   const provider = (process.env.OCR_PROVIDER || "placeholder").toLowerCase();
@@ -89,6 +85,8 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
   const requestUrl = buildBestOpenApiUrl(baseUrl);
   const requestBody = {
     model,
+    temperature: 0,
+    max_tokens: 1000,
     messages: [
       {
         role: "system",
@@ -104,7 +102,8 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
           {
             type: "image_url",
             image_url: {
-              url: input.imageDataUrl
+              url: input.imageDataUrl,
+              detail: "low"
             }
           }
         ]
