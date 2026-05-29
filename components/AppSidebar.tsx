@@ -32,7 +32,7 @@ export default function AppSidebar() {
       <div className="lh-student-card">
         <span className="lh-avatar">高</span>
         <div>
-          <strong>初三 · 学生</strong>
+          <strong>高二 · 学生</strong>
           <p>同学你好</p>
         </div>
       </div>
