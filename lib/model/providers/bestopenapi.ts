@@ -1,6 +1,7 @@
 import { buildDiagnosisSystemPrompt, buildDiagnosisUserPrompt, normalizeReport } from "@/lib/model/reportPrompt";
 import type { ModelProvider } from "@/lib/model/types";
 import type { StudyReport } from "@/lib/types";
+import { fetchWithRetry, type FetchAttemptLog } from "@/lib/utils/fetchWithRetry";
 
 export const bestOpenApiProvider: ModelProvider = {
   name: "bestopenapi",
@@ -29,21 +30,24 @@ export const bestOpenApiProvider: ModelProvider = {
     console.info("[BestOpenAPI] request url:", requestUrl);
     console.info("[BestOpenAPI] model:", model);
 
-    const response = await fetch(requestUrl, {
+    const response = await fetchWithRetry(requestUrl, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json"
       },
-      body: JSON.stringify(requestBody)
+      body: JSON.stringify(requestBody),
+      retries: 2,
+      timeoutMs: 35000,
+      onAttempt: (log) => logDiagnosisAttempt(log, model)
     });
 
     const responseText = await response.text();
     console.info("[BestOpenAPI] response status:", response.status);
-    console.info("[BestOpenAPI] response text:", responseText.replace(/sk-[A-Za-z0-9_-]+/g, "sk-***"));
+    console.info("[BestOpenAPI] response text:", sanitizeLogText(responseText));
 
     if (!response.ok) {
-      throw new Error("BestOpenAPI 调用失败。请检查模型是否支持 /v1/chat/completions，并在 Vercel 日志中查看上游返回详情。");
+      throw new Error(classifyBestOpenApiStatus(response.status, responseText));
     }
 
     const content = extractAssistantContent(responseText);
@@ -65,6 +69,26 @@ function buildBestOpenApiUrl(baseUrl: string) {
   }
 
   return `${normalized}/v1/chat/completions`;
+}
+
+function classifyBestOpenApiStatus(status: number, responseText: string) {
+  const text = responseText.toLowerCase();
+
+  if (status === 401 || status === 403) return "API Key 或模型权限异常。";
+  if (status === 404 || /not found|route|path|endpoint|cannot post|invalid url|404/.test(text)) return "请检查 BESTOPENAPI_BASE_URL。";
+  if (/model not found|invalid model|model.*not exist|model.*does not exist|no such model|unknown model|模型不存在|模型名/.test(text)) return "请检查 BESTOPENAPI_MODEL。";
+  return "BestOpenAPI 调用失败。请在 Vercel 日志中查看上游返回详情。";
+}
+
+function logDiagnosisAttempt(log: FetchAttemptLog, model: string) {
+  console.info("[BestOpenAPI] attempt:", log.attempt);
+  console.info("[BestOpenAPI] attempt final URL:", log.finalUrl);
+  console.info("[BestOpenAPI] attempt model:", model);
+  console.info("[BestOpenAPI] attempt duration ms:", log.durationMs);
+  console.info("[BestOpenAPI] attempt status:", log.status || "not available");
+  console.info("[BestOpenAPI] attempt errorType:", log.errorType || "none");
+  console.info("[BestOpenAPI] attempt error message:", log.errorMessage ? sanitizeLogText(log.errorMessage) : "none");
+  console.info("[BestOpenAPI] attempt will retry:", log.willRetry ? "yes" : "no");
 }
 
 function extractAssistantContent(responseText: string) {
@@ -119,4 +143,10 @@ function extractJsonObject(text: string) {
   }
 
   return candidate.slice(start, end + 1);
+}
+
+function sanitizeLogText(text: string) {
+  return text
+    .replace(/sk-[A-Za-z0-9_-]+/g, "sk-***")
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer ***");
 }
