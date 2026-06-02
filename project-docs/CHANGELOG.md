@@ -10,6 +10,16 @@
 - 影响范围
 - 相关 commit
 
+## 2026-06 内部 AI 接口健康检查
+
+变更类型：内部运维工具
+
+变更内容：新增 `/admin/health-check` 页面和 `/api/health/ai` 接口，用于检查 Vercel 后端到 BestOpenAPI / 怪兽API 的环境变量、Base URL、文字模型连通性、视觉模型连通性和 base64 image_url 图片输入兼容性。新增 `fetchWithRetry` 工具，用于健康检查中的超时与重试。
+
+影响范围：内部管理页面和健康检查 API，不影响学生端错题诊断、图片识题主流程和模型评测页。
+
+相关 commit：add ai health check diagnostics page
+
 ## 2026-05 初始 MVP
 
 变更类型：项目创建
