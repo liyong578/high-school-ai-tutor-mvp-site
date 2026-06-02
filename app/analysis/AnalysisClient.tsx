@@ -16,7 +16,12 @@ const OCR_WAIT_MESSAGES = [
   "正在把图片整理成可修改文字…",
   "马上好了，请稍等一下…"
 ];
+const OCR_RETRYING_MESSAGE = "AI识题服务连接波动，系统正在自动重试。";
 const OCR_SLOW_MESSAGE = "这张图有点费眼睛，可以继续等，也可以先手动输入题目文字。";
+const OCR_FINAL_NETWORK_MESSAGE = "自动识题暂时不稳定，你可以手动输入题干、选项和公式，仍可继续生成诊断报告。";
+const OCR_FINAL_GENERIC_MESSAGE = "图片识别失败，请重新上传清晰图片，或手动输入题目文字。";
+const OCR_TIMEOUT_MESSAGE = "图片识别响应较慢，请稍后重试或手动输入题目文字。";
+const DIAGNOSIS_RETRYING_MESSAGE = "AI服务连接波动，正在自动重试一次……";
 
 type Subject = "physics" | "chemistry";
 
@@ -44,6 +49,7 @@ function AnalysisContent() {
   const [ocrMessage, setOcrMessage] = useState("");
   const [ocrSuccess, setOcrSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [diagnosisElapsedSeconds, setDiagnosisElapsedSeconds] = useState(0);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -70,6 +76,18 @@ function AnalysisContent() {
     return () => window.clearInterval(timer);
   }, [ocrLoading]);
 
+  useEffect(() => {
+    if (!loading) return;
+
+    const startedAt = Date.now();
+    setDiagnosisElapsedSeconds(0);
+    const timer = window.setInterval(() => {
+      setDiagnosisElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [loading]);
+
   const subjectName = subject === "physics" ? "物理" : "化学";
   const tips = useMemo(
     () =>
@@ -79,7 +97,17 @@ function AnalysisContent() {
     [subject]
   );
   const ocrStepIndex = Math.min(3, Math.floor(ocrElapsedSeconds / 5));
-  const ocrWaitMessage = ocrElapsedSeconds >= 20 ? OCR_SLOW_MESSAGE : OCR_WAIT_MESSAGES[ocrStepIndex];
+  const ocrWaitMessage =
+    ocrElapsedSeconds >= 20
+      ? OCR_SLOW_MESSAGE
+      : ocrElapsedSeconds >= 8
+        ? OCR_RETRYING_MESSAGE
+        : OCR_WAIT_MESSAGES[ocrStepIndex];
+  const diagnosisButtonText = loading
+    ? diagnosisElapsedSeconds >= 8
+      ? DIAGNOSIS_RETRYING_MESSAGE
+      : "正在生成错题诊断报告…"
+    : "开始错题诊断";
 
   async function handleImageChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] || null;
@@ -136,9 +164,9 @@ function AnalysisContent() {
         return;
       }
 
-      setOcrMessage(data.message || "图片识别失败，请重新上传清晰图片，或手动输入题目文字。");
+      setOcrMessage(getOcrFailureMessage(data));
     } catch {
-      setOcrMessage("图片识别失败，请重新上传清晰图片，或手动输入题目文字。");
+      setOcrMessage(OCR_FINAL_NETWORK_MESSAGE);
     } finally {
       setOcrLoading(false);
     }
@@ -154,6 +182,7 @@ function AnalysisContent() {
     }
 
     setLoading(true);
+    setDiagnosisElapsedSeconds(0);
     try {
       const response = await fetch("/api/diagnose", {
         method: "POST",
@@ -216,7 +245,7 @@ function AnalysisContent() {
           </div>
 
           <button className="lh-outline-button" disabled={!imageFile || ocrLoading} onClick={handleRecognizeImage} type="button">
-            {ocrLoading ? "陪练正在读题…" : "尝试自动识题"}
+            {ocrLoading ? "正在识别题目图片…" : "尝试自动识题"}
           </button>
           {ocrLoading ? <OcrWaitingCard message={ocrWaitMessage} stepIndex={ocrStepIndex} /> : null}
           {!ocrLoading && ocrMessage ? <p className={ocrSuccess ? "lh-success-note" : "lh-warning-note"}>{ocrMessage}</p> : null}
@@ -237,7 +266,7 @@ function AnalysisContent() {
           </div>
 
           {error ? <p className="mistake">{error}</p> : null}
-          <button className="lh-primary-button" disabled={loading} type="submit">{loading ? "正在生成错题诊断报告…" : "开始错题诊断"}</button>
+          <button className="lh-primary-button" disabled={loading} type="submit">{diagnosisButtonText}</button>
         </form>
 
         <aside className="lh-card lh-preview-card">
@@ -271,7 +300,7 @@ function OcrWaitingCard({ message, stepIndex }: { message: string; stepIndex: nu
       <div className="ocr-wait-head">
         <span className="ocr-pulse" />
         <div>
-          <strong>正在识别题目</strong>
+          <strong>正在识别题目图片，通常需要 5-20 秒……</strong>
           <p>{message}</p>
         </div>
       </div>
@@ -280,6 +309,12 @@ function OcrWaitingCard({ message, stepIndex }: { message: string; stepIndex: nu
       </div>
     </div>
   );
+}
+
+function getOcrFailureMessage(data: { errorType?: string; message?: string }) {
+  if (data.errorType === "network_fetch_failed") return OCR_FINAL_NETWORK_MESSAGE;
+  if (data.errorType === "timeout_error") return OCR_TIMEOUT_MESSAGE;
+  return data.message || OCR_FINAL_GENERIC_MESSAGE;
 }
 
 async function compressImageIfNeeded(file: File) {
