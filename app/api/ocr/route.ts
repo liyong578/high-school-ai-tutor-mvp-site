@@ -8,46 +8,59 @@ const SUPPORTED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"])
 const OCR_FAILURE_MESSAGE = "图片识别失败，请重新上传清晰图片，或手动输入题目文字。";
 
 export async function POST(request: Request) {
+  console.info("[OCR] request received");
+
   try {
     const formData = await request.formData();
     const file = formData.get("image");
+    const hasImage = file instanceof File;
 
-    if (!(file instanceof File)) {
-      console.info("[OCR API] no image file received");
+    console.info("[OCR] image received:", hasImage ? "yes" : "no");
+
+    if (!hasImage) {
+      console.info("[OCR] final failed: no image file received");
       return NextResponse.json(
-        { success: false, extractedText: "", subjectGuess: "unknown", message: "请先上传题目图片。" },
+        { success: false, extractedText: "", subjectGuess: "unknown", message: "请先上传题目图片。", errorType: "missing_image" },
         { status: 400 }
       );
     }
 
-    console.info("[OCR API] image mime type:", file.type);
-    console.info("[OCR API] image size bytes:", file.size);
+    console.info("[OCR] image mime type:", file.type || "unknown");
+    console.info("[OCR] image size bytes:", file.size);
+    console.info("[OCR] provider:", process.env.OCR_PROVIDER || "not configured");
+    console.info("[OCR] model:", process.env.BESTOPENAPI_VISION_MODEL || "not configured");
 
     if (!SUPPORTED_IMAGE_TYPES.has(file.type)) {
+      console.info("[OCR] final failed: unsupported image type");
       return NextResponse.json(
-        { success: false, extractedText: "", subjectGuess: "unknown", message: "请上传 jpg、jpeg、png 或 webp 格式的题目图片。" },
+        { success: false, extractedText: "", subjectGuess: "unknown", message: "请上传 jpg、jpeg、png 或 webp 格式的题目图片。", errorType: "unsupported_image_type" },
         { status: 400 }
       );
     }
 
     if (file.size > MAX_IMAGE_SIZE) {
+      console.info("[OCR] final failed: image too large");
       return NextResponse.json(
-        { success: false, extractedText: "", subjectGuess: "unknown", message: "图片过大，请压缩后再上传。" },
+        { success: false, extractedText: "", subjectGuess: "unknown", message: "图片过大，请压缩后再上传。", errorType: "image_too_large" },
         { status: 400 }
       );
     }
 
     const bytes = Buffer.from(await file.arrayBuffer());
     const imageDataUrl = `data:${file.type};base64,${bytes.toString("base64")}`;
+    console.info("[OCR] base64 data url length:", imageDataUrl.length);
+
     const result = await recognizeQuestionImage({ imageDataUrl, mimeType: file.type, imageByteSize: file.size });
 
     if (!result.success) {
+      console.info("[OCR] final failed:", result.errorType || result.message || "unknown");
       return NextResponse.json(
         {
           success: false,
           extractedText: "",
           subjectGuess: result.subjectGuess || "unknown",
           message: result.message || OCR_FAILURE_MESSAGE,
+          errorType: result.errorType || "unknown_error",
           provider: result.provider,
           model: result.model
         },
@@ -55,6 +68,7 @@ export async function POST(request: Request) {
       );
     }
 
+    console.info("[OCR] final success");
     return NextResponse.json({
       success: true,
       extractedText: result.extractedText,
@@ -63,14 +77,15 @@ export async function POST(request: Request) {
       model: result.model
     });
   } catch (error) {
-    console.error("[OCR API] error:", error);
+    console.error("[OCR] final failed:", error instanceof Error ? error.message : String(error));
 
     return NextResponse.json(
       {
         success: false,
         extractedText: "",
         subjectGuess: "unknown",
-        message: OCR_FAILURE_MESSAGE
+        message: OCR_FAILURE_MESSAGE,
+        errorType: "unknown_error"
       },
       { status: 400 }
     );
