@@ -72,6 +72,24 @@ function classifyDiagnoseError(error: unknown) {
 
   const rawMessage = error instanceof Error ? error.message : "错题诊断失败，请稍后重试";
   const isConfigError = rawMessage.startsWith("缺少 ");
+  const networkError = /fetch failed|network|dns|tls|certificate|connection|econn|enotfound|etimedout/i.test(rawMessage);
+  const timeoutError = /timeout|aborted/i.test(rawMessage);
+
+  if (networkError) {
+    return {
+      message: "AI服务连接波动，请稍后重试，或先手动输入题目文字。",
+      errorType: "network_fetch_failed",
+      retryAttempted: false
+    };
+  }
+
+  if (timeoutError) {
+    return {
+      message: "AI服务响应较慢，请稍后重试。",
+      errorType: "timeout_error",
+      retryAttempted: false
+    };
+  }
 
   return {
     message: isConfigError ? rawMessage : rawMessage || "错题诊断暂时没有成功，请稍后重试，或先切换为 Mock 模式体验。",
