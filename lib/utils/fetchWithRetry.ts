@@ -7,12 +7,14 @@ export type FetchErrorType =
 
 export type FetchAttemptLog = {
   attempt: number;
+  maxAttempts: number;
   finalUrl: string;
   durationMs: number;
   errorType?: FetchErrorType;
   errorMessage?: string;
   status?: number;
   willRetry: boolean;
+  retryDelayMs: number;
 };
 
 export type FetchWithRetryOptions = RequestInit & {
@@ -50,12 +52,13 @@ export async function fetchWithRetry(input: string | URL | Request, options: Fet
   } = options;
   const delays = retryDelaysMs || (typeof retryDelayMs === "number" ? [retryDelayMs, retryDelayMs] : DEFAULT_RETRY_DELAYS);
   const finalUrl = getFinalUrl(input);
+  const maxAttempts = retries + 1;
   const attempts: FetchAttemptLog[] = [];
   let lastErrorMessage = "unknown error";
   let lastErrorType: FetchErrorType = "unknown_error";
   let lastStatus: number | undefined;
 
-  for (let attempt = 1; attempt <= retries + 1; attempt += 1) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const startedAt = Date.now();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -67,15 +70,18 @@ export async function fetchWithRetry(input: string | URL | Request, options: Fet
       });
       const durationMs = Date.now() - startedAt;
       const errorType = classifyStatus(response.status);
-      const willRetry = Boolean(errorType && shouldRetryStatus(response.status) && attempt <= retries);
+      const retryDelay = getRetryDelay(delays, attempt);
+      const willRetry = Boolean(errorType && shouldRetryStatus(response.status) && attempt < maxAttempts);
       const log: FetchAttemptLog = {
         attempt,
+        maxAttempts,
         finalUrl,
         durationMs,
         errorType: errorType || undefined,
         errorMessage: errorType ? `HTTP ${response.status}` : undefined,
         status: response.status,
-        willRetry
+        willRetry,
+        retryDelayMs: willRetry ? retryDelay : 0
       };
 
       attempts.push(log);
@@ -88,19 +94,22 @@ export async function fetchWithRetry(input: string | URL | Request, options: Fet
       lastErrorType = errorType;
       lastErrorMessage = `HTTP ${response.status}`;
       lastStatus = response.status;
-      await sleep(delays[attempt - 1] ?? delays[delays.length - 1] ?? 0);
+      await sleep(retryDelay);
     } catch (error) {
       const durationMs = Date.now() - startedAt;
       const errorType = classifyFetchError(error);
       const errorMessage = error instanceof Error ? error.message : String(error);
-      const willRetry = attempt <= retries && shouldRetryError(errorType);
+      const retryDelay = getRetryDelay(delays, attempt);
+      const willRetry = shouldRetryError(errorType) && attempt < maxAttempts;
       const log: FetchAttemptLog = {
         attempt,
+        maxAttempts,
         finalUrl,
         durationMs,
         errorType,
         errorMessage,
-        willRetry
+        willRetry,
+        retryDelayMs: willRetry ? retryDelay : 0
       };
 
       attempts.push(log);
@@ -112,7 +121,7 @@ export async function fetchWithRetry(input: string | URL | Request, options: Fet
         throw new FetchWithRetryError(lastErrorMessage, lastErrorType, attempts, lastStatus);
       }
 
-      await sleep(delays[attempt - 1] ?? delays[delays.length - 1] ?? 0);
+      await sleep(retryDelay);
     } finally {
       clearTimeout(timeout);
     }
@@ -137,13 +146,13 @@ export function classifyFetchError(error: unknown): FetchErrorType {
 
 export function classifyStatus(status: number): FetchErrorType | null {
   if (status === 401 || status === 403) return "auth_error";
-  if (status >= 500) return "upstream_status_error";
+  if (status === 429 || status >= 500) return "upstream_status_error";
   return null;
 }
 
 function shouldRetryStatus(status: number) {
-  if (status === 401 || status === 403) return false;
-  return status >= 500;
+  if (status === 400 || status === 401 || status === 403 || status === 404) return false;
+  return status === 429 || status >= 500;
 }
 
 function shouldRetryError(errorType: FetchErrorType) {
@@ -154,6 +163,10 @@ function getFinalUrl(input: string | URL | Request) {
   if (typeof input === "string") return input;
   if (input instanceof URL) return input.toString();
   return input.url;
+}
+
+function getRetryDelay(delays: number[], attempt: number) {
+  return delays[attempt - 1] ?? delays[delays.length - 1] ?? 0;
 }
 
 function sleep(ms: number) {
