@@ -1,7 +1,7 @@
 import { buildDiagnosisSystemPrompt, buildDiagnosisUserPrompt, normalizeReport } from "@/lib/model/reportPrompt";
 import type { ModelProvider } from "@/lib/model/types";
 import type { StudyReport } from "@/lib/types";
-import { fetchWithRetry, type FetchAttemptLog } from "@/lib/utils/fetchWithRetry";
+import { fetchWithRetry, type FetchAttemptLog, type FetchAttemptStartLog } from "@/lib/utils/fetchWithRetry";
 
 export const bestOpenApiProvider: ModelProvider = {
   name: "bestopenapi",
@@ -39,6 +39,7 @@ export const bestOpenApiProvider: ModelProvider = {
       body: JSON.stringify(requestBody),
       retries: 2,
       timeoutMs: 35000,
+      onAttemptStart: (log) => logDiagnosisAttemptStart(log, model),
       onAttempt: (log) => logDiagnosisAttempt(log, model)
     });
 
@@ -80,8 +81,18 @@ function classifyBestOpenApiStatus(status: number, responseText: string) {
   return "BestOpenAPI 调用失败。请在 Vercel 日志中查看上游返回详情。";
 }
 
+function logDiagnosisAttemptStart(log: FetchAttemptStartLog, model: string) {
+  console.info("[BestOpenAPI] attempt start:", `${log.attempt}/${log.maxAttempts}`);
+  console.info("[BestOpenAPI] attempt number:", log.attempt);
+  console.info("[BestOpenAPI] max attempts:", log.maxAttempts);
+  console.info("[BestOpenAPI] attempt final URL:", log.finalUrl);
+  console.info("[BestOpenAPI] attempt model:", model);
+}
+
 function logDiagnosisAttempt(log: FetchAttemptLog, model: string) {
-  console.info("[BestOpenAPI] attempt:", log.attempt);
+  console.info("[BestOpenAPI] attempt result:", `${log.attempt}/${log.maxAttempts}`);
+  console.info("[BestOpenAPI] attempt number:", log.attempt);
+  console.info("[BestOpenAPI] max attempts:", log.maxAttempts);
   console.info("[BestOpenAPI] attempt final URL:", log.finalUrl);
   console.info("[BestOpenAPI] attempt model:", model);
   console.info("[BestOpenAPI] attempt duration ms:", log.durationMs);
@@ -89,6 +100,7 @@ function logDiagnosisAttempt(log: FetchAttemptLog, model: string) {
   console.info("[BestOpenAPI] attempt errorType:", log.errorType || "none");
   console.info("[BestOpenAPI] attempt error message:", log.errorMessage ? sanitizeLogText(log.errorMessage) : "none");
   console.info("[BestOpenAPI] attempt will retry:", log.willRetry ? "yes" : "no");
+  console.info("[BestOpenAPI] retry delay ms:", log.retryDelayMs);
 }
 
 function extractAssistantContent(responseText: string) {
