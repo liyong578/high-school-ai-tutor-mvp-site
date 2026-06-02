@@ -1,0 +1,152 @@
+export type FetchErrorType =
+  | "network_fetch_failed"
+  | "timeout_error"
+  | "upstream_status_error"
+  | "auth_error"
+  | "unknown_error";
+
+export type FetchAttemptLog = {
+  attempt: number;
+  finalUrl: string;
+  durationMs: number;
+  errorType?: FetchErrorType;
+  errorMessage?: string;
+  status?: number;
+  willRetry: boolean;
+};
+
+export type FetchWithRetryOptions = RequestInit & {
+  retries?: number;
+  timeoutMs?: number;
+  retryDelaysMs?: number[];
+  onAttempt?: (log: FetchAttemptLog) => void;
+};
+
+export class FetchWithRetryError extends Error {
+  errorType: FetchErrorType;
+  status?: number;
+  attempts: FetchAttemptLog[];
+
+  constructor(message: string, errorType: FetchErrorType, attempts: FetchAttemptLog[], status?: number) {
+    super(message);
+    this.name = "FetchWithRetryError";
+    this.errorType = errorType;
+    this.status = status;
+    this.attempts = attempts;
+  }
+}
+
+const DEFAULT_RETRY_DELAYS = [800, 1500];
+
+export async function fetchWithRetry(input: string | URL | Request, options: FetchWithRetryOptions = {}) {
+  const { retries = 2, timeoutMs = 20000, retryDelaysMs = DEFAULT_RETRY_DELAYS, onAttempt, ...requestOptions } = options;
+  const finalUrl = getFinalUrl(input);
+  const attempts: FetchAttemptLog[] = [];
+  let lastErrorMessage = "unknown error";
+  let lastErrorType: FetchErrorType = "unknown_error";
+  let lastStatus: number | undefined;
+
+  for (let attempt = 1; attempt <= retries + 1; attempt += 1) {
+    const startedAt = Date.now();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const response = await fetch(input, {
+        ...requestOptions,
+        signal: controller.signal
+      });
+      const durationMs = Date.now() - startedAt;
+      const errorType = classifyStatus(response.status);
+      const willRetry = Boolean(errorType && shouldRetryStatus(response.status) && attempt <= retries);
+      const log: FetchAttemptLog = {
+        attempt,
+        finalUrl,
+        durationMs,
+        errorType: errorType || undefined,
+        errorMessage: errorType ? `HTTP ${response.status}` : undefined,
+        status: response.status,
+        willRetry
+      };
+
+      attempts.push(log);
+      onAttempt?.(log);
+
+      if (!errorType || !willRetry) {
+        return response;
+      }
+
+      lastErrorType = errorType;
+      lastErrorMessage = `HTTP ${response.status}`;
+      lastStatus = response.status;
+      await sleep(retryDelaysMs[attempt - 1] ?? retryDelaysMs[retryDelaysMs.length - 1] ?? 0);
+    } catch (error) {
+      const durationMs = Date.now() - startedAt;
+      const errorType = classifyFetchError(error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      const willRetry = attempt <= retries && shouldRetryError(errorType);
+      const log: FetchAttemptLog = {
+        attempt,
+        finalUrl,
+        durationMs,
+        errorType,
+        errorMessage,
+        willRetry
+      };
+
+      attempts.push(log);
+      onAttempt?.(log);
+      lastErrorType = errorType;
+      lastErrorMessage = errorMessage;
+
+      if (!willRetry) {
+        throw new FetchWithRetryError(lastErrorMessage, lastErrorType, attempts, lastStatus);
+      }
+
+      await sleep(retryDelaysMs[attempt - 1] ?? retryDelaysMs[retryDelaysMs.length - 1] ?? 0);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  throw new FetchWithRetryError(lastErrorMessage, lastErrorType, attempts, lastStatus);
+}
+
+export function classifyFetchError(error: unknown): FetchErrorType {
+  if (error instanceof Error) {
+    if (error.name === "AbortError" || /timeout|aborted/i.test(error.message)) {
+      return "timeout_error";
+    }
+
+    if (/fetch failed|network|dns|tls|certificate|connection|econn|enotfound|etimedout/i.test(error.message)) {
+      return "network_fetch_failed";
+    }
+  }
+
+  return "unknown_error";
+}
+
+export function classifyStatus(status: number): FetchErrorType | null {
+  if (status === 401 || status === 403) return "auth_error";
+  if (status >= 500) return "upstream_status_error";
+  return null;
+}
+
+function shouldRetryStatus(status: number) {
+  if (status === 401 || status === 403) return false;
+  return status >= 500;
+}
+
+function shouldRetryError(errorType: FetchErrorType) {
+  return errorType === "network_fetch_failed" || errorType === "timeout_error" || errorType === "upstream_status_error";
+}
+
+function getFinalUrl(input: string | URL | Request) {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.toString();
+  return input.url;
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
