@@ -1,3 +1,5 @@
+import { FetchWithRetryError, fetchWithRetry, type FetchAttemptLog } from "@/lib/utils/fetchWithRetry";
+
 type SubjectGuess = "physics" | "chemistry" | "unknown";
 
 type ImageToTextResult = {
@@ -7,6 +9,7 @@ type ImageToTextResult = {
   provider?: "bestopenapi";
   model?: string;
   message?: string;
+  errorType?: string;
 };
 
 type ImageToTextInput = {
@@ -17,6 +20,8 @@ type ImageToTextInput = {
 
 const OCR_PLACEHOLDER_MESSAGE = "图片识别接口待接入，请先手动输入题目文字。";
 const OCR_FAILURE_MESSAGE = "图片识别失败，请重新上传清晰图片，或手动输入题目文字。";
+const OCR_NETWORK_MESSAGE = "AI服务连接波动，请稍后重试，或先手动输入题目文字。";
+const OCR_TIMEOUT_MESSAGE = "图片识别响应较慢，请稍后重试或手动输入题目文字。";
 const OCR_VISION_UNSUPPORTED_MESSAGE = "当前视觉模型不支持图片输入，请更换支持 vision/image input 的模型。";
 const OCR_BASE_URL_MESSAGE = "请检查 BESTOPENAPI_BASE_URL。";
 const OCR_MODEL_MESSAGE = "请检查 BESTOPENAPI_VISION_MODEL。";
@@ -61,7 +66,8 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
       success: false,
       extractedText: "",
       subjectGuess: "unknown",
-      message: OCR_PLACEHOLDER_MESSAGE
+      message: OCR_PLACEHOLDER_MESSAGE,
+      errorType: "missing_env"
     };
   }
 
@@ -78,7 +84,8 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
       subjectGuess: "unknown",
       provider: "bestopenapi",
       model,
-      message: OCR_PLACEHOLDER_MESSAGE
+      message: OCR_PLACEHOLDER_MESSAGE,
+      errorType: "missing_env"
     };
   }
 
@@ -114,13 +121,16 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
   console.info("[OCR BestOpenAPI] final request url:", requestUrl);
 
   try {
-    const response = await fetch(requestUrl, {
+    const response = await fetchWithRetry(requestUrl, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json"
       },
-      body: JSON.stringify(requestBody)
+      body: JSON.stringify(requestBody),
+      retries: 2,
+      timeoutMs: 25000,
+      onAttempt: (log) => logOcrAttempt(log, model)
     });
 
     const responseText = await response.text();
@@ -129,13 +139,15 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
     console.info("[OCR BestOpenAPI] upstream response text:", safeResponseText);
 
     if (!response.ok) {
+      const classified = classifyUpstreamError(response.status, responseText);
       return {
         success: false,
         extractedText: "",
         subjectGuess: "unknown",
         provider: "bestopenapi",
         model,
-        message: classifyUpstreamError(response.status, responseText)
+        message: classified.message,
+        errorType: classified.errorType
       };
     }
 
@@ -150,7 +162,8 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
         subjectGuess: "unknown",
         provider: "bestopenapi",
         model,
-        message: OCR_FAILURE_MESSAGE
+        message: OCR_FAILURE_MESSAGE,
+        errorType: "json_parse_error"
       };
     }
 
@@ -162,7 +175,8 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
       model
     };
   } catch (error) {
-    console.error("[OCR BestOpenAPI] request error:", error instanceof Error ? sanitizeLogText(error.message) : error);
+    const classified = classifyFetchWithRetryError(error);
+    console.error("[OCR BestOpenAPI] request error:", sanitizeLogText(classified.logMessage));
 
     return {
       success: false,
@@ -170,7 +184,8 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
       subjectGuess: "unknown",
       provider: "bestopenapi",
       model,
-      message: OCR_BASE_URL_MESSAGE
+      message: classified.message,
+      errorType: classified.errorType
     };
   }
 }
@@ -192,27 +207,67 @@ function buildBestOpenApiUrl(baseUrl: string) {
 function classifyUpstreamError(status: number, responseText: string) {
   const text = responseText.toLowerCase();
 
+  if (status === 401 || status === 403) {
+    return { message: "API Key 或模型权限异常。", errorType: "auth_error" };
+  }
+
   if (/base64|data url|data-url|data:image|invalid image_url|invalid image url|unsupported image url/.test(text)) {
-    return OCR_BASE64_UNSUPPORTED_MESSAGE;
+    return { message: OCR_BASE64_UNSUPPORTED_MESSAGE, errorType: "unsupported_image_input" };
   }
 
   if (/vision|image input|image_input|image-url|image_url|multimodal|multi-modal|modal|image.*not support|not support.*image|unsupported.*image|content.*image/.test(text)) {
-    return OCR_VISION_UNSUPPORTED_MESSAGE;
+    return { message: OCR_VISION_UNSUPPORTED_MESSAGE, errorType: "unsupported_image_input" };
   }
 
   if (/model not found|invalid model|model.*not exist|model.*does not exist|no such model|unknown model|模型不存在|模型名/.test(text)) {
-    return OCR_MODEL_MESSAGE;
+    return { message: OCR_MODEL_MESSAGE, errorType: "model_not_found" };
   }
 
   if (status === 404 || /not found|route|path|endpoint|cannot post|invalid url|404/.test(text)) {
-    return OCR_BASE_URL_MESSAGE;
+    return { message: OCR_BASE_URL_MESSAGE, errorType: "invalid_base_url" };
   }
 
   if (status === 400 && /model|模型/.test(text)) {
-    return OCR_MODEL_MESSAGE;
+    return { message: OCR_MODEL_MESSAGE, errorType: "model_not_found" };
   }
 
-  return OCR_FAILURE_MESSAGE;
+  return { message: OCR_FAILURE_MESSAGE, errorType: "upstream_status_error" };
+}
+
+function classifyFetchWithRetryError(error: unknown) {
+  if (error instanceof FetchWithRetryError) {
+    if (error.errorType === "timeout_error") {
+      return { message: OCR_TIMEOUT_MESSAGE, errorType: "timeout_error", logMessage: error.message };
+    }
+
+    if (error.errorType === "network_fetch_failed") {
+      return { message: OCR_NETWORK_MESSAGE, errorType: "network_fetch_failed", logMessage: error.message };
+    }
+
+    if (error.status === 404) {
+      return { message: OCR_BASE_URL_MESSAGE, errorType: "invalid_base_url", logMessage: error.message };
+    }
+
+    if (error.errorType === "auth_error") {
+      return { message: "API Key 或模型权限异常。", errorType: "auth_error", logMessage: error.message };
+    }
+
+    return { message: OCR_FAILURE_MESSAGE, errorType: error.errorType, logMessage: error.message };
+  }
+
+  const message = error instanceof Error ? error.message : String(error);
+  return { message: OCR_FAILURE_MESSAGE, errorType: "unknown_error", logMessage: message };
+}
+
+function logOcrAttempt(log: FetchAttemptLog, model: string) {
+  console.info("[OCR BestOpenAPI] attempt:", log.attempt);
+  console.info("[OCR BestOpenAPI] attempt final URL:", log.finalUrl);
+  console.info("[OCR BestOpenAPI] attempt model:", model);
+  console.info("[OCR BestOpenAPI] attempt duration ms:", log.durationMs);
+  console.info("[OCR BestOpenAPI] attempt status:", log.status || "not available");
+  console.info("[OCR BestOpenAPI] attempt errorType:", log.errorType || "none");
+  console.info("[OCR BestOpenAPI] attempt error message:", log.errorMessage ? sanitizeLogText(log.errorMessage) : "none");
+  console.info("[OCR BestOpenAPI] attempt will retry:", log.willRetry ? "yes" : "no");
 }
 
 function extractAssistantContent(responseText: string) {
