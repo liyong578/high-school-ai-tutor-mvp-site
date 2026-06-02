@@ -12,6 +12,7 @@
 - OCR 结果填入可编辑题目输入框
 - BestOpenAPI / 怪兽API 通道接入
 - DeepSeek 主诊断模型配置
+- AI API 自动重试、超时控制和错误分类
 - Mock fallback
 - 多模型 provider 架构
 - 错因诊断报告
@@ -55,6 +56,7 @@
 - 家长摘要可更口语、更短
 - 模型评测结果导出和保存
 - 健康检查支持多个 AI Base URL 自动轮询
+- 针对 Vercel 到 AI API 的 `fetch failed` 网络波动评估国内服务器部署
 - 机构品牌配置 UI 化
 - 使用次数限制和额度系统
 
