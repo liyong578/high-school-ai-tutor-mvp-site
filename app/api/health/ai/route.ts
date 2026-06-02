@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fetchWithRetry } from "@/lib/model/fetchWithRetry";
+import { FetchWithRetryError, fetchWithRetry } from "@/lib/utils/fetchWithRetry";
 
 export const runtime = "nodejs";
 
@@ -208,8 +208,7 @@ async function runChatHealthTest(input: {
         "Content-Type": "application/json"
       },
       body: JSON.stringify(requestBody),
-      retries: 1,
-      retryDelayMs: 700,
+      retries: 2,
       timeoutMs: 18000
     });
     const responseText = await response.text();
@@ -283,6 +282,10 @@ function validateJsonResponse(responseText: string): ErrorType | null {
 }
 
 function classifyFetchError(error: unknown): ErrorType {
+  if (error instanceof FetchWithRetryError) {
+    return error.errorType;
+  }
+
   if (error instanceof Error) {
     if (error.name === "AbortError" || /timeout|aborted/i.test(error.message)) {
       return "timeout_error";
@@ -328,7 +331,7 @@ function buildSuggestion(errorType?: ErrorType, testName?: string) {
   if (!errorType) return "当前检查通过。";
 
   if (errorType === "network_fetch_failed") {
-    return "Vercel 后端到当前 AI API 域名连接失败。可能是跨境网络、DNS/TLS、服务商限制或 Vercel 出口网络波动。建议开启自动重试，或考虑国内服务器/备用 API。";
+    return "Vercel 后端到当前 AI API 域名连接失败，可能是跨境网络、DNS/TLS、服务商限制或 Vercel 出口网络波动。建议启用自动重试，或考虑国内服务器/备用 API。";
   }
 
   if (errorType === "timeout_error") {
