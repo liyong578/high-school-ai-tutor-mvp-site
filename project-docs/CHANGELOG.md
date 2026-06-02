@@ -10,6 +10,18 @@
 - 影响范围
 - 相关 commit
 
+## 2026-06 AI API 网络稳定性优化
+
+变更类型：稳定性 / 运维诊断
+
+变更内容：新增 `lib/utils/fetchWithRetry.ts` 通用请求工具，支持超时控制、默认 2 次自动重试、800ms/1500ms 退避等待，并区分 `network_fetch_failed`、`timeout_error`、`upstream_status_error`、`auth_error` 等错误类型。`/api/ocr` 图片识题和 BestOpenAPI 主诊断调用均接入自动重试。`/admin/health-check` 继续用于排查 Vercel 后端到 AI API 的环境变量、文字模型、视觉模型和图片输入兼容性。
+
+影响范围：OCR、主错题诊断、内部健康检查页。保留现有图片上传、报告、同类题陪练、模型评测页和 Mock fallback。
+
+说明：当前 Vercel Serverless 到部分 AI API 域名可能出现 `fetch failed` 网络波动，可能与跨境网络、DNS/TLS、服务商限制或 Vercel 出口网络有关；自动重试可缓解短暂波动，但若长期失败，仍建议评估国内服务器或备用 API 通道。
+
+相关 commit：add retry and health check for ai api stability
+
 ## 2026-06 内部 AI 接口健康检查
 
 变更类型：内部运维工具
