@@ -19,6 +19,7 @@ export type FetchWithRetryOptions = RequestInit & {
   retries?: number;
   timeoutMs?: number;
   retryDelaysMs?: number[];
+  retryDelayMs?: number;
   onAttempt?: (log: FetchAttemptLog) => void;
 };
 
@@ -39,7 +40,15 @@ export class FetchWithRetryError extends Error {
 const DEFAULT_RETRY_DELAYS = [800, 1500];
 
 export async function fetchWithRetry(input: string | URL | Request, options: FetchWithRetryOptions = {}) {
-  const { retries = 2, timeoutMs = 20000, retryDelaysMs = DEFAULT_RETRY_DELAYS, onAttempt, ...requestOptions } = options;
+  const {
+    retries = 2,
+    timeoutMs = 20000,
+    retryDelaysMs,
+    retryDelayMs,
+    onAttempt,
+    ...requestOptions
+  } = options;
+  const delays = retryDelaysMs || (typeof retryDelayMs === "number" ? [retryDelayMs, retryDelayMs] : DEFAULT_RETRY_DELAYS);
   const finalUrl = getFinalUrl(input);
   const attempts: FetchAttemptLog[] = [];
   let lastErrorMessage = "unknown error";
@@ -79,7 +88,7 @@ export async function fetchWithRetry(input: string | URL | Request, options: Fet
       lastErrorType = errorType;
       lastErrorMessage = `HTTP ${response.status}`;
       lastStatus = response.status;
-      await sleep(retryDelaysMs[attempt - 1] ?? retryDelaysMs[retryDelaysMs.length - 1] ?? 0);
+      await sleep(delays[attempt - 1] ?? delays[delays.length - 1] ?? 0);
     } catch (error) {
       const durationMs = Date.now() - startedAt;
       const errorType = classifyFetchError(error);
@@ -103,7 +112,7 @@ export async function fetchWithRetry(input: string | URL | Request, options: Fet
         throw new FetchWithRetryError(lastErrorMessage, lastErrorType, attempts, lastStatus);
       }
 
-      await sleep(retryDelaysMs[attempt - 1] ?? retryDelaysMs[retryDelaysMs.length - 1] ?? 0);
+      await sleep(delays[attempt - 1] ?? delays[delays.length - 1] ?? 0);
     } finally {
       clearTimeout(timeout);
     }
