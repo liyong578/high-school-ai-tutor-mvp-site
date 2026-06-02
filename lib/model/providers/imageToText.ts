@@ -1,4 +1,9 @@
-import { FetchWithRetryError, fetchWithRetry, type FetchAttemptLog } from "@/lib/utils/fetchWithRetry";
+import {
+  FetchWithRetryError,
+  fetchWithRetry,
+  type FetchAttemptLog,
+  type FetchAttemptStartLog
+} from "@/lib/utils/fetchWithRetry";
 
 type SubjectGuess = "physics" | "chemistry" | "unknown";
 
@@ -20,7 +25,7 @@ type ImageToTextInput = {
 
 const OCR_PLACEHOLDER_MESSAGE = "图片识别接口待接入，请先手动输入题目文字。";
 const OCR_FAILURE_MESSAGE = "图片识别失败，请重新上传清晰图片，或手动输入题目文字。";
-const OCR_NETWORK_MESSAGE = "AI服务连接波动，请稍后重试，或先手动输入题目文字。";
+const OCR_NETWORK_FINAL_MESSAGE = "自动识题暂时不稳定，你可以手动输入题干、选项和公式，仍可继续生成诊断报告。";
 const OCR_TIMEOUT_MESSAGE = "图片识别响应较慢，请稍后重试或手动输入题目文字。";
 const OCR_VISION_UNSUPPORTED_MESSAGE = "当前视觉模型不支持图片输入，请更换支持 vision/image input 的模型。";
 const OCR_BASE_URL_MESSAGE = "请检查 BESTOPENAPI_BASE_URL。";
@@ -57,11 +62,12 @@ D. ...
 export async function recognizeQuestionImage(input: ImageToTextInput): Promise<ImageToTextResult> {
   const provider = (process.env.OCR_PROVIDER || "placeholder").toLowerCase();
 
-  console.info("[OCR Vision] OCR_PROVIDER:", provider);
-  console.info("[OCR Vision] image mime type:", input.mimeType);
-  console.info("[OCR Vision] image size bytes:", input.imageByteSize);
+  console.info("[OCR] provider:", provider);
+  console.info("[OCR] image mime type:", input.mimeType);
+  console.info("[OCR] image size bytes:", input.imageByteSize);
 
   if (provider !== "bestopenapi") {
+    console.info("[OCR] final failed: OCR_PROVIDER is not bestopenapi");
     return {
       success: false,
       extractedText: "",
@@ -75,9 +81,10 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
   const baseUrl = process.env.BESTOPENAPI_BASE_URL;
   const model = process.env.BESTOPENAPI_VISION_MODEL;
 
-  console.info("[OCR BestOpenAPI] BESTOPENAPI_VISION_MODEL:", model || "not configured");
+  console.info("[OCR] BESTOPENAPI_VISION_MODEL:", model || "not configured");
 
   if (!apiKey || !baseUrl || !model) {
+    console.info("[OCR] final failed: missing BestOpenAPI OCR env");
     return {
       success: false,
       extractedText: "",
@@ -118,7 +125,8 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
     ]
   };
 
-  console.info("[OCR BestOpenAPI] final request url:", requestUrl);
+  console.info("[OCR] final request url:", requestUrl);
+  console.info("[OCR] request mode: OpenAI-compatible vision chat completions");
 
   try {
     const response = await fetchWithRetry(requestUrl, {
@@ -130,16 +138,18 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
       body: JSON.stringify(requestBody),
       retries: 2,
       timeoutMs: 25000,
+      onAttemptStart: (log) => logOcrAttemptStart(log, model),
       onAttempt: (log) => logOcrAttempt(log, model)
     });
 
     const responseText = await response.text();
     const safeResponseText = sanitizeLogText(responseText);
-    console.info("[OCR BestOpenAPI] upstream status:", response.status);
-    console.info("[OCR BestOpenAPI] upstream response text:", safeResponseText);
+    console.info("[OCR] upstream status:", response.status);
+    console.info("[OCR] upstream response text:", safeResponseText);
 
     if (!response.ok) {
       const classified = classifyUpstreamError(response.status, responseText);
+      console.info("[OCR] final failed:", classified.errorType);
       return {
         success: false,
         extractedText: "",
@@ -155,7 +165,7 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
     const extractedText = normalizeExtractedText(rawContent);
 
     if (!extractedText) {
-      console.info("[OCR BestOpenAPI] parse failure: assistant content is empty or unsupported response shape.");
+      console.info("[OCR] final failed: json_parse_error");
       return {
         success: false,
         extractedText: "",
@@ -167,6 +177,7 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
       };
     }
 
+    console.info("[OCR] final success");
     return {
       success: true,
       extractedText,
@@ -176,8 +187,8 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
     };
   } catch (error) {
     const classified = classifyFetchWithRetryError(error);
-    console.error("[OCR BestOpenAPI] final failed reason:", `${classified.errorType}: ${sanitizeLogText(classified.logMessage)}`);
-    console.error("[OCR BestOpenAPI] request error:", sanitizeLogText(classified.logMessage));
+    console.error("[OCR] final failed reason:", `${classified.errorType}: ${sanitizeLogText(classified.logMessage)}`);
+    console.error("[OCR] request error:", sanitizeLogText(classified.logMessage));
 
     return {
       success: false,
@@ -242,7 +253,7 @@ function classifyFetchWithRetryError(error: unknown) {
     }
 
     if (error.errorType === "network_fetch_failed") {
-      return { message: OCR_NETWORK_MESSAGE, errorType: "network_fetch_failed", logMessage: error.message };
+      return { message: OCR_NETWORK_FINAL_MESSAGE, errorType: "network_fetch_failed", logMessage: error.message };
     }
 
     if (error.status === 404) {
@@ -260,18 +271,30 @@ function classifyFetchWithRetryError(error: unknown) {
   return { message: OCR_FAILURE_MESSAGE, errorType: "unknown_error", logMessage: message };
 }
 
+function logOcrAttemptStart(log: FetchAttemptStartLog, model: string) {
+  console.info("[OCR] attempt start:", `${log.attempt}/${log.maxAttempts}`);
+  console.info("[OCR] attempt number:", log.attempt);
+  console.info("[OCR] max attempts:", log.maxAttempts);
+  console.info("[OCR] attempt final URL:", log.finalUrl);
+  console.info("[OCR] attempt model:", model);
+}
+
 function logOcrAttempt(log: FetchAttemptLog, model: string) {
-  console.info("[OCR BestOpenAPI] attempt:", `${log.attempt}/${log.maxAttempts}`);
-  console.info("[OCR BestOpenAPI] attempt number:", log.attempt);
-  console.info("[OCR BestOpenAPI] max attempts:", log.maxAttempts);
-  console.info("[OCR BestOpenAPI] attempt final URL:", log.finalUrl);
-  console.info("[OCR BestOpenAPI] attempt model:", model);
-  console.info("[OCR BestOpenAPI] attempt duration ms:", log.durationMs);
-  console.info("[OCR BestOpenAPI] attempt status:", log.status || "not available");
-  console.info("[OCR BestOpenAPI] attempt errorType:", log.errorType || "none");
-  console.info("[OCR BestOpenAPI] attempt error message:", log.errorMessage ? sanitizeLogText(log.errorMessage) : "none");
-  console.info("[OCR BestOpenAPI] attempt will retry:", log.willRetry ? "yes" : "no");
-  console.info("[OCR BestOpenAPI] retry delay ms:", log.retryDelayMs);
+  console.info("[OCR] attempt result:", `${log.attempt}/${log.maxAttempts}`);
+  console.info("[OCR] attempt number:", log.attempt);
+  console.info("[OCR] max attempts:", log.maxAttempts);
+  console.info("[OCR] attempt final URL:", log.finalUrl);
+  console.info("[OCR] attempt model:", model);
+  console.info("[OCR] attempt duration ms:", log.durationMs);
+  console.info("[OCR] attempt status:", log.status || "not available");
+  console.info("[OCR] attempt errorType:", log.errorType || "none");
+  console.info("[OCR] attempt error message:", log.errorMessage ? sanitizeLogText(log.errorMessage) : "none");
+  console.info("[OCR] attempt will retry:", log.willRetry ? "yes" : "no");
+  console.info("[OCR] retry delay ms:", log.retryDelayMs);
+
+  if (log.willRetry) {
+    console.info("[OCR] retrying after ms:", log.retryDelayMs);
+  }
 }
 
 function extractAssistantContent(responseText: string) {
