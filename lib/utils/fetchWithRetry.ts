@@ -5,6 +5,12 @@ export type FetchErrorType =
   | "auth_error"
   | "unknown_error";
 
+export type FetchAttemptStartLog = {
+  attempt: number;
+  maxAttempts: number;
+  finalUrl: string;
+};
+
 export type FetchAttemptLog = {
   attempt: number;
   maxAttempts: number;
@@ -22,6 +28,7 @@ export type FetchWithRetryOptions = RequestInit & {
   timeoutMs?: number;
   retryDelaysMs?: number[];
   retryDelayMs?: number;
+  onAttemptStart?: (log: FetchAttemptStartLog) => void;
   onAttempt?: (log: FetchAttemptLog) => void;
 };
 
@@ -47,6 +54,7 @@ export async function fetchWithRetry(input: string | URL | Request, options: Fet
     timeoutMs = 20000,
     retryDelaysMs,
     retryDelayMs,
+    onAttemptStart,
     onAttempt,
     ...requestOptions
   } = options;
@@ -62,6 +70,8 @@ export async function fetchWithRetry(input: string | URL | Request, options: Fet
     const startedAt = Date.now();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+    onAttemptStart?.({ attempt, maxAttempts, finalUrl });
 
     try {
       const response = await fetch(input, {
@@ -87,13 +97,18 @@ export async function fetchWithRetry(input: string | URL | Request, options: Fet
       attempts.push(log);
       onAttempt?.(log);
 
-      if (!errorType || !willRetry) {
+      if (!errorType) {
         return response;
       }
 
       lastErrorType = errorType;
       lastErrorMessage = `HTTP ${response.status}`;
       lastStatus = response.status;
+
+      if (!willRetry) {
+        return response;
+      }
+
       await sleep(retryDelay);
     } catch (error) {
       const durationMs = Date.now() - startedAt;
