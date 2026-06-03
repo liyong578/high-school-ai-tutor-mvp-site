@@ -23,24 +23,25 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!result.session) {
+    if (!("session" in result) || !result.session) {
       return NextResponse.json(
         { success: false, message: "授权会话创建失败" },
         { status: 500 }
       );
     }
 
-    const token = createAuthToken(result.session);
+    const session = result.session;
+    const token = createAuthToken(session);
     const response = NextResponse.json({
       success: true,
       message: "验证通过，正在进入练会物化。",
       user: {
-        phone: result.session.phone,
-        studentName: result.session.studentName,
-        grade: result.session.grade,
-        organizationName: result.session.organizationName
+        phone: session.phone,
+        studentName: session.studentName,
+        grade: session.grade,
+        organizationName: session.organizationName
       },
-      remainingUses: result.remainingUses
+      remainingUses: "remainingUses" in result ? result.remainingUses : undefined
     });
 
     response.headers.append("Set-Cookie", buildAuthCookie(token));
