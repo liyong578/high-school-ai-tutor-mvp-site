@@ -1,48 +1,159 @@
-import type { AccessCodeRecord, AuthSession, ReportRecordInput, VerifyAccessInput } from "@/lib/auth/types";
+import type { AuthSession, ReportRecordInput, VerifyAccessInput } from "@/lib/auth/types";
+import { createSupabaseServiceClient } from "@/lib/supabase/server";
 
-const CODE_KEY_PREFIX = "lianhui:access-code";
-const REPORT_KEY_PREFIX = "lianhui:report";
-
-type MemoryState = {
-  codes: Map<string, AccessCodeRecord>;
-  values: Map<string, string>;
+type ExperienceCodeRow = {
+  id: string;
+  code: string;
+  organization_name: string | null;
+  max_uses: number;
+  used_count: number;
+  per_phone_limit: number;
+  expires_at: string | null;
+  is_active: boolean;
 };
 
-const memoryState = getMemoryState();
+type AccessValidation = {
+  success: boolean;
+  message: string;
+  record?: ExperienceCodeRow;
+  usedCount?: number;
+  phoneUsedCount?: number;
+};
+
+const DEFAULT_ORGANIZATION_NAME = "练会内测";
 
 export async function verifyAccessCode(input: VerifyAccessInput) {
   const phone = normalizePhone(input.phone);
   const studentName = input.studentName.trim();
   const grade = input.grade.trim();
-  const code = input.code.trim().toUpperCase();
+  const code = normalizeCode(input.code);
 
-  if (!/^1\d{10}$/.test(phone)) {
+  const basicValidation = validateAccessInput({ phone, studentName, grade, code });
+  if (!basicValidation.success) {
+    return basicValidation;
+  }
+
+  const validation = await validateCodeUsage(code, phone);
+  if (!validation.success || !validation.record) {
+    return { success: false, message: validation.message };
+  }
+
+  const organizationName = validation.record.organization_name || DEFAULT_ORGANIZATION_NAME;
+  const session: AuthSession = {
+    phone,
+    studentName,
+    grade,
+    code,
+    organizationName,
+    issuedAt: Date.now()
+  };
+
+  const remainingUses = Math.min(
+    validation.record.max_uses - (validation.usedCount || 0),
+    validation.record.per_phone_limit - (validation.phoneUsedCount || 0)
+  );
+
+  return {
+    success: true,
+    message: "验证通过。",
+    session,
+    remainingUses
+  };
+}
+
+export async function assertCanUseDiagnosis(session: AuthSession) {
+  const validation = await validateCodeUsage(session.code, session.phone);
+  if (!validation.success) {
+    return { success: false, message: validation.message };
+  }
+
+  return { success: true, message: "可以诊断。" };
+}
+
+export async function recordSuccessfulDiagnosis(session: AuthSession, input: ReportRecordInput) {
+  const code = normalizeCode(session.code);
+  const validation = await validateCodeUsage(code, session.phone);
+  if (!validation.success || !validation.record) {
+    throw new Error(validation.message || "体验码无效，无法扣减次数。");
+  }
+
+  const supabase = createSupabaseServiceClient();
+  const nextUsedCount = (validation.record.used_count || 0) + 1;
+
+  const { error: updateError } = await supabase
+    .from("experience_codes")
+    .update({ used_count: nextUsedCount })
+    .eq("code", code);
+
+  if (updateError) {
+    throw new Error(`体验码次数更新失败：${updateError.message}`);
+  }
+
+  const { error: logError } = await supabase.from("access_logs").insert({
+    phone: session.phone,
+    student_name: session.studentName,
+    grade: session.grade,
+    code,
+    organization_name: validation.record.organization_name || session.organizationName || DEFAULT_ORGANIZATION_NAME
+  });
+
+  if (logError) {
+    throw new Error(`体验码使用记录保存失败：${logError.message}`);
+  }
+
+  console.info("[Auth] diagnosis usage recorded", {
+    code,
+    subject: input.subject,
+    questionLength: input.question?.length || 0
+  });
+
+  return {
+    created_at: new Date().toISOString(),
+    phone: session.phone,
+    student_name: session.studentName,
+    grade: session.grade,
+    code,
+    organization_name: validation.record.organization_name || session.organizationName || DEFAULT_ORGANIZATION_NAME,
+    subject: input.subject,
+    question: input.question
+  };
+}
+
+function validateAccessInput(input: { phone: string; studentName: string; grade: string; code: string }) {
+  if (!/^1\d{10}$/.test(input.phone)) {
     return { success: false, message: "请填写正确的 11 位手机号。" };
   }
 
-  if (!studentName) {
+  if (!input.studentName) {
     return { success: false, message: "请填写学生姓名。" };
   }
 
-  if (!grade) {
+  if (!input.grade) {
     return { success: false, message: "请选择年级。" };
   }
 
-  if (!code) {
+  if (!input.code) {
     return { success: false, message: "请填写体验码。" };
   }
 
+  return { success: true, message: "基础信息完整。" };
+}
+
+async function validateCodeUsage(code: string, phone: string): Promise<AccessValidation> {
   const record = await getAccessCodeRecord(code);
   if (!record) {
     return { success: false, message: "体验码无效，请确认后重新输入。" };
   }
 
-  const expiresAt = new Date(record.expires_at).getTime();
-  if (!Number.isFinite(expiresAt) || expiresAt < Date.now()) {
+  if (!record.is_active) {
+    return { success: false, message: "该体验码已停用，请联系老师或机构获取新的体验码。" };
+  }
+
+  if (isExpired(record.expires_at)) {
     return { success: false, message: "体验码已过期，请联系老师或机构获取新的体验码。" };
   }
 
-  const usedCount = await getCodeUsedCount(record);
+  const usedCount = Number(record.used_count || 0);
   if (usedCount >= record.max_uses) {
     return { success: false, message: "该体验码总次数已用完，请联系老师或机构补充次数。" };
   }
@@ -52,208 +163,49 @@ export async function verifyAccessCode(input: VerifyAccessInput) {
     return { success: false, message: "该手机号的体验次数已用完，请联系老师或机构开通更多次数。" };
   }
 
-  const session: AuthSession = {
-    phone,
-    studentName,
-    grade,
-    code,
-    organizationName: record.organization_name,
-    issuedAt: Date.now()
-  };
-
-  return {
-    success: true,
-    message: "验证通过。",
-    session,
-    remainingUses: Math.min(record.max_uses - usedCount, record.per_phone_limit - phoneUsedCount)
-  };
-}
-
-export async function assertCanUseDiagnosis(session: AuthSession) {
-  const record = await getAccessCodeRecord(session.code);
-  if (!record) {
-    return { success: false, message: "体验码无效，请重新验证。" };
-  }
-
-  const expiresAt = new Date(record.expires_at).getTime();
-  if (!Number.isFinite(expiresAt) || expiresAt < Date.now()) {
-    return { success: false, message: "体验码已过期，请联系老师或机构获取新的体验码。" };
-  }
-
-  const usedCount = await getCodeUsedCount(record);
-  if (usedCount >= record.max_uses) {
-    return { success: false, message: "该体验码总次数已用完，请联系老师或机构补充次数。" };
-  }
-
-  const phoneUsedCount = await getPhoneUsedCount(session.code, session.phone);
-  if (phoneUsedCount >= record.per_phone_limit) {
-    return { success: false, message: "该手机号的体验次数已用完，请联系老师或机构开通更多次数。" };
-  }
-
-  return { success: true, message: "可以诊断。" };
-}
-
-export async function recordSuccessfulDiagnosis(session: AuthSession, input: ReportRecordInput) {
-  const record = await getAccessCodeRecord(session.code);
-  if (!record) {
-    throw new Error("体验码无效，无法扣减次数。");
-  }
-
-  const usedCount = await getCodeUsedCount(record);
-  const phoneUsedCount = await getPhoneUsedCount(session.code, session.phone);
-  await setValue(codeUsedKey(session.code), String(usedCount + 1));
-  await setValue(phoneUsedKey(session.code, session.phone), String(phoneUsedCount + 1));
-
-  const nextRecord = { ...record, used_count: usedCount + 1 };
-  await setValue(codeRecordKey(session.code), JSON.stringify(nextRecord));
-
-  const reportRecord = {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    created_at: new Date().toISOString(),
-    phone: session.phone,
-    student_name: session.studentName,
-    grade: session.grade,
-    code: session.code,
-    organization_name: session.organizationName,
-    subject: input.subject,
-    question: input.question,
-    report: input.report
-  };
-
-  await appendReportRecord(session.phone, reportRecord);
-  return reportRecord;
+  return { success: true, message: "可以使用。", record, usedCount, phoneUsedCount };
 }
 
 async function getAccessCodeRecord(code: string) {
-  const key = codeRecordKey(code);
-  const stored = await getValue(key);
-  if (stored) {
-    return safeJsonParse<AccessCodeRecord>(stored);
+  const supabase = createSupabaseServiceClient();
+  const { data, error } = await supabase
+    .from("experience_codes")
+    .select("id, code, organization_name, max_uses, used_count, per_phone_limit, expires_at, is_active")
+    .eq("code", code)
+    .maybeSingle<ExperienceCodeRow>();
+
+  if (error) {
+    throw new Error(`体验码数据库查询失败：${error.message}`);
   }
 
-  const seeded = getSeedAccessCodes().find((item) => item.code.toUpperCase() === code.toUpperCase());
-  if (!seeded) return null;
-
-  const normalized: AccessCodeRecord = {
-    ...seeded,
-    code: seeded.code.toUpperCase(),
-    used_count: seeded.used_count || 0
-  };
-  await setValue(key, JSON.stringify(normalized));
-  return normalized;
-}
-
-async function getCodeUsedCount(record: AccessCodeRecord) {
-  const stored = await getValue(codeUsedKey(record.code));
-  if (stored) return Number(stored) || 0;
-  return record.used_count || 0;
+  return data;
 }
 
 async function getPhoneUsedCount(code: string, phone: string) {
-  const stored = await getValue(phoneUsedKey(code, phone));
-  return stored ? Number(stored) || 0 : 0;
-}
+  const supabase = createSupabaseServiceClient();
+  const { count, error } = await supabase
+    .from("access_logs")
+    .select("id", { count: "exact", head: true })
+    .eq("code", code)
+    .eq("phone", phone);
 
-async function appendReportRecord(phone: string, reportRecord: unknown) {
-  const key = `${REPORT_KEY_PREFIX}:${phone}`;
-  const stored = await getValue(key);
-  const records = stored ? safeJsonParse<unknown[]>(stored) || [] : [];
-  records.unshift(reportRecord);
-  await setValue(key, JSON.stringify(records.slice(0, 100)));
-}
-
-function getSeedAccessCodes(): AccessCodeRecord[] {
-  const raw = process.env.EXPERIENCE_CODES_JSON || "[]";
-  const parsed = safeJsonParse<AccessCodeRecord[]>(raw);
-  if (!Array.isArray(parsed)) return [];
-
-  return parsed
-    .filter((item) => item?.code && item.max_uses > 0 && item.per_phone_limit > 0 && item.expires_at)
-    .map((item) => ({
-      code: item.code.toUpperCase(),
-      max_uses: Number(item.max_uses),
-      used_count: Number(item.used_count || 0),
-      per_phone_limit: Number(item.per_phone_limit),
-      expires_at: item.expires_at,
-      organization_name: item.organization_name || "练会内测"
-    }));
-}
-
-async function getValue(key: string) {
-  if (hasKvConfig()) {
-    const result = await kvCommand<string | null>(["GET", key]);
-    return result || null;
+  if (error) {
+    throw new Error(`手机号使用次数查询失败：${error.message}`);
   }
 
-  return memoryState.values.get(key) || null;
+  return count || 0;
 }
 
-async function setValue(key: string, value: string) {
-  if (hasKvConfig()) {
-    await kvCommand(["SET", key, value]);
-    return;
-  }
-
-  memoryState.values.set(key, value);
-}
-
-async function kvCommand<T = unknown>(command: unknown[]) {
-  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-
-  if (!url || !token) {
-    throw new Error("缺少 KV_REST_API_URL 或 KV_REST_API_TOKEN。生产环境需要配置 KV 才能稳定记录次数。 ");
-  }
-
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify(command)
-  });
-
-  const data = await response.json().catch(() => null) as { result?: T; error?: string } | null;
-  if (!response.ok || data?.error) {
-    throw new Error(data?.error || "KV 存储请求失败。");
-  }
-
-  return data?.result as T;
-}
-
-function hasKvConfig() {
-  return Boolean((process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL) && (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN));
-}
-
-function codeRecordKey(code: string) {
-  return `${CODE_KEY_PREFIX}:${code.toUpperCase()}`;
-}
-
-function codeUsedKey(code: string) {
-  return `${CODE_KEY_PREFIX}:${code.toUpperCase()}:used_count`;
-}
-
-function phoneUsedKey(code: string, phone: string) {
-  return `${CODE_KEY_PREFIX}:${code.toUpperCase()}:phone:${phone}:used_count`;
+function isExpired(expiresAt: string | null) {
+  if (!expiresAt) return false;
+  const timestamp = new Date(expiresAt).getTime();
+  return Number.isFinite(timestamp) && timestamp < Date.now();
 }
 
 function normalizePhone(phone: string) {
   return phone.replace(/\D/g, "");
 }
 
-function safeJsonParse<T>(text: string) {
-  try {
-    return JSON.parse(text) as T;
-  } catch {
-    return null;
-  }
-}
-
-function getMemoryState(): MemoryState {
-  const globalState = globalThis as typeof globalThis & { __lianhuiAuthMemory?: MemoryState };
-  if (!globalState.__lianhuiAuthMemory) {
-    globalState.__lianhuiAuthMemory = { codes: new Map(), values: new Map() };
-  }
-  return globalState.__lianhuiAuthMemory;
+function normalizeCode(code: string) {
+  return code.trim().toUpperCase();
 }
