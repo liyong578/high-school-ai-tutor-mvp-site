@@ -63,8 +63,6 @@ on conflict (code) do nothing;
 
 ## Vercel 环境变量
 
-只需要保留服务端鉴权配置：
-
 ```txt
 AUTH_SECRET=一段足够长的随机字符串
 SUPABASE_URL=https://你的项目.supabase.co
@@ -75,32 +73,39 @@ SUPABASE_SERVICE_ROLE_KEY=你的 Supabase service_role key
 
 旧方案中的 `EXPERIENCE_CODES_JSON`、`KV_REST_API_URL`、`KV_REST_API_TOKEN` 不再用于体验码鉴权。
 
+## 验证和扣次规则
+
+用户访问 `/access`，填写手机号、学生姓名、年级和体验码。提交后服务端会按顺序执行：
+
+1. 根据 `code` 查询 `experience_codes`。
+2. 不存在时提示：`体验码不存在`。
+3. `is_active=false` 时提示：`体验码已停用`。
+4. `expires_at` 已过期时提示：`体验码已过期`。
+5. `used_count >= max_uses` 时提示：`体验码次数已用完`。
+6. 查询 `access_logs` 中该手机号使用该 `code` 的次数。
+7. 达到 `per_phone_limit` 时提示：`该手机号体验次数已用完`。
+8. 验证通过后，服务端写入 `access_logs`，把 `experience_codes.used_count` 加 1，创建 HttpOnly 登录 cookie，并跳转到 `/analysis`。
+
+因此，当前规则是：通过体验码验证并进入应用时扣一次体验次数，不等到诊断报告生成后再扣。图片识题和错题诊断 API 只检查登录态，不会再次扣次。
+
 ## 如何给用户权限
 
 在 Supabase 的 `experience_codes` 表里新增一行即可：
 
 - `code`：体验码，例如 `LH2026`。
 - `organization_name`：机构或内测来源，例如 `练会内测`。
-- `max_uses`：这个体验码总共能生成多少次诊断报告。
-- `used_count`：已用总次数，通常新码填 `0`。
-- `per_phone_limit`：同一个手机号最多能生成多少次报告。
+- `max_uses`：这个体验码总共允许多少次验证进入应用。
+- `used_count`：已使用总次数，通常新码填 `0`。
+- `per_phone_limit`：同一个手机号最多允许用这个体验码进入几次。
 - `expires_at`：过期时间，可以留空表示不过期。
 - `is_active`：是否启用。设为 `false` 就会停用该体验码。
 
-用户在 `/access` 输入手机号、学生姓名、年级和体验码。验证通过后，系统写入 HttpOnly 登录 cookie，然后才能使用上传图片和错题诊断。
-
-## 扣次数规则
-
-- 图片识题 `/api/ocr` 只要求通过鉴权，不扣次数。
-- 错题诊断 `/api/diagnose` 会先检查体验码和手机号剩余次数。
-- AI 成功生成诊断报告后，系统才扣一次。
-- 扣次时会把 `experience_codes.used_count` 加 1。
-- 同时会在 `access_logs` 写一条记录，包含手机号、学生姓名、年级、体验码、机构名和时间。
-
-当前这版按你提供的两张表记录“成功诊断使用记录”。如果后续要保存完整报告 JSON，可以再新增 `diagnosis_reports` 表，把题目、科目和报告内容单独归档。
-
 ## 安全说明
 
-- 模型 API Key 仍然只放在服务端环境变量中。
-- 前端不会拿到 BestOpenAPI / DeepSeek / Gemini / Supabase service role key。
+- `SUPABASE_SERVICE_ROLE_KEY` 只放在服务端环境变量，不暴露到前端。
+- 前端不能直接修改 `used_count`。
+- 验证体验码、写入 `access_logs`、更新 `used_count` 都在服务端 API 完成。
+- `/analysis` 页面和核心 API 都会检查登录态，没有授权会跳回 `/access`。
+- Supabase 未配置时，验证接口会返回明确提示，不会白屏。
+- 模型 API Key 仍然只放在服务端环境变量中，前端不会拿到 BestOpenAPI / DeepSeek / Gemini / Supabase service role key。
 - 登录 cookie 使用 `AUTH_SECRET` 签名，并设置为 HttpOnly。
