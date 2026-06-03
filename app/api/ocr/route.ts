@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthSessionFromRequest } from "@/lib/auth/session";
 import { recognizeQuestionImage } from "@/lib/model/providers/imageToText";
 
 export const runtime = "nodejs";
@@ -9,6 +10,14 @@ const OCR_FAILURE_MESSAGE = "图片识别失败，请重新上传清晰图片，
 
 export async function POST(request: Request) {
   console.info("[OCR] request received");
+
+  const session = getAuthSessionFromRequest(request);
+  if (!session) {
+    return NextResponse.json(
+      { success: false, extractedText: "", subjectGuess: "unknown", message: "请先填写手机号、学生信息和体验码，通过验证后再使用图片识题。", errorType: "auth_required" },
+      { status: 401 }
+    );
+  }
 
   try {
     const formData = await request.formData();
@@ -29,6 +38,7 @@ export async function POST(request: Request) {
     console.info("[OCR] image size bytes:", file.size);
     console.info("[OCR] provider:", process.env.OCR_PROVIDER || "not configured");
     console.info("[OCR] model:", process.env.BESTOPENAPI_VISION_MODEL || "not configured");
+    console.info("[OCR] authorized phone:", maskPhone(session.phone));
 
     if (!SUPPORTED_IMAGE_TYPES.has(file.type)) {
       console.info("[OCR] final failed: unsupported image type");
@@ -90,4 +100,8 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+}
+
+function maskPhone(phone: string) {
+  return phone.replace(/^(\d{3})\d{4}(\d{4})$/, "$1****$2");
 }
