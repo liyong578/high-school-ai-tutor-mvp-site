@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { AUTH_COOKIE_NAME } from "@/lib/auth/session";
 
+const AUTH_COOKIE_NAME = "lh_access_session";
 const PROTECTED_PAGE_PREFIXES = ["/analysis", "/physics", "/chemistry", "/report"];
 const PROTECTED_API_PREFIXES = ["/api/ocr", "/api/diagnose", "/api/practice/check"];
 
