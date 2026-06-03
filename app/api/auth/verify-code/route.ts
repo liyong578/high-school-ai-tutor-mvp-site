@@ -16,10 +16,17 @@ export async function POST(request: Request) {
       userAgent: request.headers.get("user-agent") || ""
     });
 
-    if (!result.success || !result.session) {
+    if (!result.success) {
       return NextResponse.json(
         { success: false, message: result.message || "体验码验证失败。" },
         { status: 400 }
+      );
+    }
+
+    if (!result.session) {
+      return NextResponse.json(
+        { success: false, message: "授权会话创建失败" },
+        { status: 500 }
       );
     }
 
