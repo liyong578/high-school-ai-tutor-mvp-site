@@ -1,0 +1,95 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+
+const grades = ["高一", "高二", "高三", "初三", "其他"];
+
+export default function AccessPage() {
+  return (
+    <Suspense fallback={<main className="access-page">正在加载...</main>}>
+      <AccessForm />
+    </Suspense>
+  );
+}
+
+function AccessForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const next = searchParams.get("next") || "/analysis";
+  const [phone, setPhone] = useState("");
+  const [studentName, setStudentName] = useState("");
+  const [grade, setGrade] = useState("高二");
+  const [code, setCode] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    setLoading(true);
+
+    try {
+      const response = await fetch("/api/auth/verify-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, studentName, grade, code })
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "体验码验证失败，请重新填写。 ");
+      }
+
+      setMessage(data.message || "验证通过。 ");
+      router.replace(next.startsWith("/") ? next : "/analysis");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "体验码验证失败，请重新填写。 ");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <main className="access-page">
+      <section className="access-card">
+        <div className="access-brand">
+          <span className="access-logo">练</span>
+          <div>
+            <p>练会 AI 错因陪练系统</p>
+            <h1>进入练会物化内测</h1>
+          </div>
+        </div>
+        <p className="access-subtitle">请填写学生信息和体验码。验证通过后即可上传错题、识别图片并生成诊断报告。</p>
+
+        <form className="access-form" onSubmit={handleSubmit}>
+          <label>
+            手机号
+            <input inputMode="numeric" maxLength={11} onChange={(event) => setPhone(event.target.value)} placeholder="请输入 11 位手机号" value={phone} />
+          </label>
+          <label>
+            学生姓名
+            <input onChange={(event) => setStudentName(event.target.value)} placeholder="例如：小明" value={studentName} />
+          </label>
+          <label>
+            年级
+            <select onChange={(event) => setGrade(event.target.value)} value={grade}>
+              {grades.map((item) => <option key={item}>{item}</option>)}
+            </select>
+          </label>
+          <label>
+            体验码
+            <input onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="请输入老师或机构提供的体验码" value={code} />
+          </label>
+
+          {error ? <p className="access-error">{error}</p> : null}
+          {message ? <p className="access-success">{message}</p> : null}
+
+          <button disabled={loading} type="submit">{loading ? "正在验证..." : "验证并进入"}</button>
+        </form>
+      </section>
+    </main>
+  );
+}
