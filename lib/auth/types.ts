@@ -3,7 +3,7 @@ export type AccessCodeRecord = {
   max_uses: number;
   used_count: number;
   per_phone_limit: number;
-  expires_at: string;
+  expires_at: string | null;
   organization_name: string;
 };
 
@@ -21,6 +21,8 @@ export type VerifyAccessInput = {
   studentName: string;
   grade: string;
   code: string;
+  ip?: string;
+  userAgent?: string;
 };
 
 export type ReportRecordInput = {
