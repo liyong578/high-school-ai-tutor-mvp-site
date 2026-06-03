@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthSessionFromRequest } from "@/lib/auth/session";
 
 export const runtime = "nodejs";
 
@@ -23,6 +24,14 @@ type PracticeCheckResult = {
 };
 
 export async function POST(request: Request) {
+  const session = getAuthSessionFromRequest(request);
+  if (!session) {
+    return NextResponse.json(
+      { success: false, message: "请先填写手机号、学生信息和体验码，通过验证后再使用同类题陪练。", errorType: "auth_required" },
+      { status: 401 }
+    );
+  }
+
   try {
     const body = await request.json();
     const input: PracticeCheckInput = {
