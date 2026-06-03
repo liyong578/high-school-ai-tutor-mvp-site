@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { assertCanUseDiagnosis, recordSuccessfulDiagnosis } from "@/lib/auth/accessStore";
+import { getAuthSessionFromRequest } from "@/lib/auth/session";
 import { runDiagnosis } from "@/lib/agents/orchestrator";
 import { FetchWithRetryError } from "@/lib/utils/fetchWithRetry";
 
@@ -6,6 +8,22 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
+    const session = getAuthSessionFromRequest(request);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, message: "请先填写手机号、学生信息和体验码，通过验证后再生成诊断报告。", errorType: "auth_required" },
+        { status: 401 }
+      );
+    }
+
+    const usageCheck = await assertCanUseDiagnosis(session);
+    if (!usageCheck.success) {
+      return NextResponse.json(
+        { success: false, message: usageCheck.message, errorType: "usage_limited" },
+        { status: 403 }
+      );
+    }
+
     const body = await request.json();
     const report = await runDiagnosis({
       subject: body.subject,
@@ -13,6 +31,12 @@ export async function POST(request: Request) {
       question: body.question,
       studentAnswer: body.studentAnswer,
       stuckPoint: body.stuckPoint
+    });
+
+    await recordSuccessfulDiagnosis(session, {
+      subject: body.subject,
+      question: body.question,
+      report
     });
 
     return NextResponse.json({ success: true, report });
