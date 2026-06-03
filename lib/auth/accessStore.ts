@@ -39,6 +39,17 @@ export async function verifyAccessCode(input: VerifyAccessInput) {
   }
 
   const organizationName = validation.record.organization_name || DEFAULT_ORGANIZATION_NAME;
+  await consumeAccessCode({
+    record: validation.record,
+    phone,
+    studentName,
+    grade,
+    code,
+    organizationName,
+    ip: input.ip || "",
+    userAgent: input.userAgent || ""
+  });
+
   const session: AuthSession = {
     phone,
     studentName,
@@ -48,9 +59,12 @@ export async function verifyAccessCode(input: VerifyAccessInput) {
     issuedAt: Date.now()
   };
 
-  const remainingUses = Math.min(
-    validation.record.max_uses - (validation.usedCount || 0),
-    validation.record.per_phone_limit - (validation.phoneUsedCount || 0)
+  const remainingUses = Math.max(
+    0,
+    Math.min(
+      validation.record.max_uses - (validation.usedCount || 0) - 1,
+      validation.record.per_phone_limit - (validation.phoneUsedCount || 0) - 1
+    )
   );
 
   return {
@@ -62,47 +76,25 @@ export async function verifyAccessCode(input: VerifyAccessInput) {
 }
 
 export async function assertCanUseDiagnosis(session: AuthSession) {
-  const validation = await validateCodeUsage(session.code, session.phone);
-  if (!validation.success) {
-    return { success: false, message: validation.message };
+  const record = await getAccessCodeRecord(normalizeCode(session.code));
+  if (!record) {
+    return { success: false, message: "体验码不存在" };
+  }
+
+  if (!record.is_active) {
+    return { success: false, message: "体验码已停用" };
+  }
+
+  if (isExpired(record.expires_at)) {
+    return { success: false, message: "体验码已过期" };
   }
 
   return { success: true, message: "可以诊断。" };
 }
 
 export async function recordSuccessfulDiagnosis(session: AuthSession, input: ReportRecordInput) {
-  const code = normalizeCode(session.code);
-  const validation = await validateCodeUsage(code, session.phone);
-  if (!validation.success || !validation.record) {
-    throw new Error(validation.message || "体验码无效，无法扣减次数。");
-  }
-
-  const supabase = createSupabaseServiceClient();
-  const nextUsedCount = (validation.record.used_count || 0) + 1;
-
-  const { error: updateError } = await supabase
-    .from("experience_codes")
-    .update({ used_count: nextUsedCount })
-    .eq("code", code);
-
-  if (updateError) {
-    throw new Error(`体验码次数更新失败：${updateError.message}`);
-  }
-
-  const { error: logError } = await supabase.from("access_logs").insert({
-    phone: session.phone,
-    student_name: session.studentName,
-    grade: session.grade,
-    code,
-    organization_name: validation.record.organization_name || session.organizationName || DEFAULT_ORGANIZATION_NAME
-  });
-
-  if (logError) {
-    throw new Error(`体验码使用记录保存失败：${logError.message}`);
-  }
-
-  console.info("[Auth] diagnosis usage recorded", {
-    code,
+  console.info("[Auth] diagnosis completed for authorized session", {
+    code: normalizeCode(session.code),
     subject: input.subject,
     questionLength: input.question?.length || 0
   });
@@ -112,8 +104,8 @@ export async function recordSuccessfulDiagnosis(session: AuthSession, input: Rep
     phone: session.phone,
     student_name: session.studentName,
     grade: session.grade,
-    code,
-    organization_name: validation.record.organization_name || session.organizationName || DEFAULT_ORGANIZATION_NAME,
+    code: normalizeCode(session.code),
+    organization_name: session.organizationName,
     subject: input.subject,
     question: input.question
   };
@@ -142,28 +134,65 @@ function validateAccessInput(input: { phone: string; studentName: string; grade:
 async function validateCodeUsage(code: string, phone: string): Promise<AccessValidation> {
   const record = await getAccessCodeRecord(code);
   if (!record) {
-    return { success: false, message: "体验码无效，请确认后重新输入。" };
+    return { success: false, message: "体验码不存在" };
   }
 
   if (!record.is_active) {
-    return { success: false, message: "该体验码已停用，请联系老师或机构获取新的体验码。" };
+    return { success: false, message: "体验码已停用" };
   }
 
   if (isExpired(record.expires_at)) {
-    return { success: false, message: "体验码已过期，请联系老师或机构获取新的体验码。" };
+    return { success: false, message: "体验码已过期" };
   }
 
   const usedCount = Number(record.used_count || 0);
   if (usedCount >= record.max_uses) {
-    return { success: false, message: "该体验码总次数已用完，请联系老师或机构补充次数。" };
+    return { success: false, message: "体验码次数已用完" };
   }
 
   const phoneUsedCount = await getPhoneUsedCount(code, phone);
   if (phoneUsedCount >= record.per_phone_limit) {
-    return { success: false, message: "该手机号的体验次数已用完，请联系老师或机构开通更多次数。" };
+    return { success: false, message: "该手机号体验次数已用完" };
   }
 
   return { success: true, message: "可以使用。", record, usedCount, phoneUsedCount };
+}
+
+async function consumeAccessCode(input: {
+  record: ExperienceCodeRow;
+  phone: string;
+  studentName: string;
+  grade: string;
+  code: string;
+  organizationName: string;
+  ip: string;
+  userAgent: string;
+}) {
+  const supabase = createSupabaseServiceClient();
+  const nextUsedCount = Number(input.record.used_count || 0) + 1;
+
+  const { error: updateError } = await supabase
+    .from("experience_codes")
+    .update({ used_count: nextUsedCount })
+    .eq("code", input.code);
+
+  if (updateError) {
+    throw new Error(`体验码次数更新失败：${updateError.message}`);
+  }
+
+  const { error: logError } = await supabase.from("access_logs").insert({
+    phone: input.phone,
+    student_name: input.studentName,
+    grade: input.grade,
+    code: input.code,
+    organization_name: input.organizationName,
+    ip: input.ip,
+    user_agent: input.userAgent
+  });
+
+  if (logError) {
+    throw new Error(`体验码使用记录写入失败：${logError.message}`);
+  }
 }
 
 async function getAccessCodeRecord(code: string) {
