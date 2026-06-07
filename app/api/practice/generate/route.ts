@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthSessionFromRequest } from "@/lib/auth/session";
 import { classifyPracticeGenerateError, generatePracticeQuestions } from "@/lib/practice/generatePractice";
-import type { Subject } from "@/lib/types";
+import type { Grade, Subject } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -19,9 +19,11 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const subject = normalizeSubject(body.subject);
+    const grade = normalizeGrade(body.grade);
     const result = await generatePracticeQuestions({
       originalQuestion: safeString(body.originalQuestion),
       subject,
+      grade,
       chapter: safeString(body.chapter),
       knowledgePoint: safeString(body.knowledgePoint),
       difficulty: safeString(body.difficulty),
@@ -32,6 +34,7 @@ export async function POST(request: Request) {
     });
 
     const totalMs = Date.now() - startedAt;
+    console.info("[Practice Generate API] grade:", grade);
     console.info("[Practice Generate API] practiceModelCallMs:", result.modelCallMs);
     console.info("[Practice Generate API] practiceTotalMs:", totalMs);
     console.info("[Practice Generate API] model:", result.model);
@@ -56,6 +59,10 @@ export async function POST(request: Request) {
 
 function normalizeSubject(value: unknown): Subject {
   return value === "chemistry" || value === "化学" ? "chemistry" : "physics";
+}
+
+function normalizeGrade(value: unknown): Grade {
+  return value === "高一" || value === "高三" ? value : "高二";
 }
 
 function safeString(value: unknown) {
