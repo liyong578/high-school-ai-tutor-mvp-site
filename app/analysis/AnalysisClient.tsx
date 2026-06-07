@@ -24,6 +24,7 @@ const OCR_TIMEOUT_MESSAGE = "图片识别响应较慢，请稍后重试或手动
 const DIAGNOSIS_RETRYING_MESSAGE = "AI服务连接波动，正在自动重试一次……";
 
 type Subject = "physics" | "chemistry";
+type OcrMode = "auto" | "vision";
 
 type OcrResponse = {
   success?: boolean;
@@ -35,6 +36,8 @@ type OcrResponse = {
   durationMs?: number;
   errorType?: string;
   message?: string;
+  quality?: "good" | "medium" | "poor";
+  isGoodEnough?: boolean;
 };
 
 export default function AnalysisClient() {
@@ -57,9 +60,11 @@ function AnalysisContent() {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
   const [ocrLoading, setOcrLoading] = useState(false);
+  const [ocrMode, setOcrMode] = useState<OcrMode>("auto");
   const [ocrElapsedSeconds, setOcrElapsedSeconds] = useState(0);
   const [ocrMessage, setOcrMessage] = useState("");
   const [ocrSuccess, setOcrSuccess] = useState(false);
+  const [canUseVisionSupplement, setCanUseVisionSupplement] = useState(false);
   const [loading, setLoading] = useState(false);
   const [diagnosisElapsedSeconds, setDiagnosisElapsedSeconds] = useState(0);
   const [error, setError] = useState("");
@@ -110,11 +115,13 @@ function AnalysisContent() {
   );
   const ocrStepIndex = Math.min(3, Math.floor(ocrElapsedSeconds / 5));
   const ocrWaitMessage =
-    ocrElapsedSeconds >= 20
-      ? OCR_SLOW_MESSAGE
-      : ocrElapsedSeconds >= 8
-        ? OCR_RETRYING_MESSAGE
-        : OCR_WAIT_MESSAGES[ocrStepIndex];
+    ocrMode === "vision"
+      ? "正在用视觉模型补充识别，适合图形题或 OCR 不完整的情况…"
+      : ocrElapsedSeconds >= 20
+        ? OCR_SLOW_MESSAGE
+        : ocrElapsedSeconds >= 8
+          ? OCR_RETRYING_MESSAGE
+          : OCR_WAIT_MESSAGES[ocrStepIndex];
   const diagnosisButtonText = loading
     ? diagnosisElapsedSeconds >= 8
       ? DIAGNOSIS_RETRYING_MESSAGE
@@ -124,6 +131,7 @@ function AnalysisContent() {
   async function handleImageChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] || null;
     setOcrSuccess(false);
+    setCanUseVisionSupplement(false);
     setOcrElapsedSeconds(0);
 
     if (!file) {
@@ -144,21 +152,25 @@ function AnalysisContent() {
     }
   }
 
-  async function handleRecognizeImage() {
+  async function handleRecognizeImage(mode: OcrMode = "auto") {
     if (!imageFile) {
       setOcrMessage("请先上传题目图片。");
       setOcrSuccess(false);
+      setCanUseVisionSupplement(false);
       return;
     }
 
     setOcrLoading(true);
+    setOcrMode(mode);
     setOcrElapsedSeconds(0);
     setOcrMessage("");
     setOcrSuccess(false);
+    if (mode === "auto") setCanUseVisionSupplement(false);
 
     try {
       const formData = new FormData();
       formData.append("image", imageFile);
+      formData.append("recognitionMode", mode);
 
       const response = await fetch("/api/ocr", {
         method: "POST",
@@ -172,12 +184,15 @@ function AnalysisContent() {
           setSubject(data.subjectGuess);
         }
         setOcrSuccess(true);
+        setCanUseVisionSupplement(data.provider === "tencent" && !data.fallbackUsed);
         setOcrMessage(getOcrSuccessMessage(data));
         return;
       }
 
+      setCanUseVisionSupplement(false);
       setOcrMessage(getOcrFailureMessage(data));
     } catch {
+      setCanUseVisionSupplement(false);
       setOcrMessage(OCR_FINAL_NETWORK_MESSAGE);
     } finally {
       setOcrLoading(false);
@@ -256,9 +271,14 @@ function AnalysisContent() {
             <input accept="image/jpeg,image/png,image/webp" id="questionImage" onChange={handleImageChange} style={{ display: "none" }} type="file" />
           </div>
 
-          <button className="lh-outline-button" disabled={!imageFile || ocrLoading} onClick={handleRecognizeImage} type="button">
-            {ocrLoading ? "正在识别题目图片…" : "尝试自动识题"}
+          <button className="lh-outline-button" disabled={!imageFile || ocrLoading} onClick={() => handleRecognizeImage("auto")} type="button">
+            {ocrLoading && ocrMode === "auto" ? "正在识别题目图片…" : "尝试自动识题"}
           </button>
+          {canUseVisionSupplement && !ocrLoading ? (
+            <button className="lh-outline-button" disabled={!imageFile} onClick={() => handleRecognizeImage("vision")} type="button">
+              识别不完整？用视觉模型补充识别
+            </button>
+          ) : null}
           {ocrLoading ? <OcrWaitingCard message={ocrWaitMessage} stepIndex={ocrStepIndex} /> : null}
           {!ocrLoading && ocrMessage ? <p className={ocrSuccess ? "lh-success-note" : "lh-warning-note"}>{ocrMessage}</p> : null}
 
@@ -326,8 +346,12 @@ function OcrWaitingCard({ message, stepIndex }: { message: string; stepIndex: nu
 function getOcrSuccessMessage(data: OcrResponse) {
   const seconds = typeof data.durationMs === "number" && data.durationMs > 0 ? `（${Math.round(data.durationMs / 1000)} 秒）` : "";
 
+  if (data.provider === "tencent" && !data.fallbackUsed && data.quality === "medium") {
+    return `快速OCR识别完成${seconds}，请检查公式和选项是否完整。`;
+  }
+
   if (data.provider === "tencent" && !data.fallbackUsed) {
-    return `快速OCR识别成功${seconds}，请检查识别结果，确认无误后再开始错题诊断。`;
+    return `快速OCR识别成功${seconds}，请检查题目文字是否完整。`;
   }
 
   if (data.fallbackUsed) {
