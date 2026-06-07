@@ -125,6 +125,9 @@ export default function ReportClient() {
   }
 
   async function handlePracticeSubmit(item: PracticeQuestion) {
+    const activeReport = currentReport;
+    if (!activeReport) return;
+
     const state = practiceStates[item.id] || defaultPracticeState;
 
     if (!state.studentAnswer.trim()) {
@@ -144,8 +147,8 @@ export default function ReportClient() {
           expectedAnswer: item.expectedAnswer || item.answer || "",
           studentAnswer: state.studentAnswer,
           studentReasoning: state.studentReasoning,
-          subject: currentReport.topicCard.subject,
-          mistakeTags: currentReport.errorDiagnosis.tags
+          subject: activeReport.topicCard.subject,
+          mistakeTags: activeReport.errorDiagnosis.tags
         })
       });
       const data = await response.json();
