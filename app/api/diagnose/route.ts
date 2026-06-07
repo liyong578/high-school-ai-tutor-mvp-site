@@ -7,6 +7,8 @@ import { FetchWithRetryError } from "@/lib/utils/fetchWithRetry";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  const startedAt = Date.now();
+
   try {
     const session = getAuthSessionFromRequest(request);
     if (!session) {
@@ -25,6 +27,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
+    const modelStartedAt = Date.now();
     const report = await runDiagnosis({
       subject: body.subject,
       chapter: body.chapter,
@@ -32,14 +35,22 @@ export async function POST(request: Request) {
       studentAnswer: body.studentAnswer,
       stuckPoint: body.stuckPoint
     });
+    const diagnoseModelCallMs = Date.now() - modelStartedAt;
+    const lightweightReport = { ...report, practiceQuestions: [] };
 
     await recordSuccessfulDiagnosis(session, {
       subject: body.subject,
       question: body.question,
-      report
+      report: lightweightReport
     });
 
-    return NextResponse.json({ success: true, report });
+    const diagnoseTotalMs = Date.now() - startedAt;
+    console.info("[Diagnose API] diagnoseModelCallMs:", diagnoseModelCallMs);
+    console.info("[Diagnose API] diagnoseTotalMs:", diagnoseTotalMs);
+    console.info("[Diagnose API] outputLength:", JSON.stringify(lightweightReport).length);
+    console.info("[Diagnose API] practiceQuestionsGenerated=false");
+
+    return NextResponse.json({ success: true, report: lightweightReport });
   } catch (error) {
     console.error("[Diagnose API] error:", error);
 
