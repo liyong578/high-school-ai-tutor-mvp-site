@@ -25,6 +25,18 @@ const DIAGNOSIS_RETRYING_MESSAGE = "AI服务连接波动，正在自动重试一
 
 type Subject = "physics" | "chemistry";
 
+type OcrResponse = {
+  success?: boolean;
+  extractedText?: string;
+  subjectGuess?: "physics" | "chemistry" | "unknown";
+  provider?: "tencent" | "bestopenapi";
+  fallbackUsed?: boolean;
+  fallbackReason?: string;
+  durationMs?: number;
+  errorType?: string;
+  message?: string;
+};
+
 export default function AnalysisClient() {
   return (
     <Suspense fallback={<main className="container">正在加载...</main>}>
@@ -152,7 +164,7 @@ function AnalysisContent() {
         method: "POST",
         body: formData
       });
-      const data = await response.json();
+      const data = await response.json() as OcrResponse;
 
       if (response.ok && data.success && data.extractedText) {
         setQuestion(data.extractedText);
@@ -160,7 +172,7 @@ function AnalysisContent() {
           setSubject(data.subjectGuess);
         }
         setOcrSuccess(true);
-        setOcrMessage("识别成功，请检查识别结果，确认无误后再开始错题诊断。");
+        setOcrMessage(getOcrSuccessMessage(data));
         return;
       }
 
@@ -309,6 +321,24 @@ function OcrWaitingCard({ message, stepIndex }: { message: string; stepIndex: nu
       </div>
     </div>
   );
+}
+
+function getOcrSuccessMessage(data: OcrResponse) {
+  const seconds = typeof data.durationMs === "number" && data.durationMs > 0 ? `（${Math.round(data.durationMs / 1000)} 秒）` : "";
+
+  if (data.provider === "tencent" && !data.fallbackUsed) {
+    return `快速OCR识别成功${seconds}，请检查识别结果，确认无误后再开始错题诊断。`;
+  }
+
+  if (data.fallbackUsed) {
+    return `OCR识别不完整，已使用视觉模型补充识别${seconds}，请检查识别结果后再开始错题诊断。`;
+  }
+
+  if (data.provider === "bestopenapi") {
+    return `视觉模型识别成功${seconds}，请检查识别结果，确认无误后再开始错题诊断。`;
+  }
+
+  return `识别成功${seconds}，请检查识别结果，确认无误后再开始错题诊断。`;
 }
 
 function getOcrFailureMessage(data: { errorType?: string; message?: string }) {
