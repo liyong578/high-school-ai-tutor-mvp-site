@@ -1,7 +1,9 @@
 export type Subject = "physics" | "chemistry";
+export type Grade = "高一" | "高二" | "高三";
 
 export type DiagnosisInput = {
   subject: Subject;
+  grade?: Grade;
   chapter?: string;
   question: string;
   studentAnswer?: string;
@@ -48,6 +50,7 @@ export type PracticeSummary = {
 };
 
 export type StudyReport = {
+  grade?: Grade;
   topicCard: {
     subject: "物理" | "化学";
     chapter: string;
