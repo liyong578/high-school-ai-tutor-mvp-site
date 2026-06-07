@@ -37,6 +37,7 @@ export type PracticeQuestion = {
   type?: string;
   hint?: string;
   answer?: string;
+  explanation?: string;
 };
 
 export type PracticeSummary = {
