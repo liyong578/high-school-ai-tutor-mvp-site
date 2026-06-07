@@ -1,8 +1,6 @@
 import { createHmac, timingSafeEqual } from "crypto";
+import { AUTH_COOKIE_NAME, LEGACY_AUTH_COOKIE_NAME, SESSION_MAX_AGE_SECONDS } from "@/lib/auth/constants";
 import type { AuthSession } from "@/lib/auth/types";
-
-export const AUTH_COOKIE_NAME = "lh_access_session";
-const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 14;
 
 export function createAuthToken(session: AuthSession) {
   const payload = Buffer.from(JSON.stringify(session)).toString("base64url");
@@ -22,6 +20,7 @@ export function verifyAuthToken(token?: string | null): AuthSession | null {
   try {
     const session = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as AuthSession;
     if (!session.phone || !session.code || !session.studentName) return null;
+    if (isSessionExpired(session)) return null;
     return session;
   } catch {
     return null;
@@ -35,7 +34,21 @@ export function getAuthSessionFromRequest(request: Request) {
 }
 
 export function buildAuthCookie(token: string) {
-  return `${AUTH_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${SESSION_MAX_AGE_SECONDS}`;
+  const secure = process.env.NODE_ENV === "production";
+  const parts = [
+    `${AUTH_COOKIE_NAME}=${token}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${SESSION_MAX_AGE_SECONDS}`
+  ];
+
+  if (secure) parts.push("Secure");
+  return parts.join("; ");
+}
+
+export function buildLegacyAuthCookieRemoval() {
+  return `${LEGACY_AUTH_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
 
 function readCookie(cookieHeader: string, name: string) {
@@ -44,6 +57,12 @@ function readCookie(cookieHeader: string, name: string) {
     .map((item) => item.trim())
     .find((item) => item.startsWith(`${name}=`))
     ?.slice(name.length + 1);
+}
+
+function isSessionExpired(session: AuthSession) {
+  const issuedAt = Number(session.issuedAt || 0);
+  if (!Number.isFinite(issuedAt) || issuedAt <= 0) return true;
+  return Date.now() - issuedAt > SESSION_MAX_AGE_SECONDS * 1000;
 }
 
 function sign(payload: string) {
