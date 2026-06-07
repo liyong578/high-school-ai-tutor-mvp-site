@@ -1,13 +1,19 @@
+import { recognizeWithTencentOcr } from "@/lib/model/providers/tencentOcr";
+
 type SubjectGuess = "physics" | "chemistry" | "unknown";
+
+type OcrProvider = "tencent" | "bestopenapi";
 
 type ImageToTextResult = {
   success: boolean;
   extractedText: string;
   subjectGuess?: SubjectGuess;
-  provider?: "bestopenapi";
+  provider?: OcrProvider;
   model?: string;
   message?: string;
   errorType?: string;
+  fallbackUsed?: boolean;
+  durationMs?: number;
 };
 
 type ImageToTextInput = {
@@ -54,31 +60,118 @@ D. ……
 如果没有，写“无”。`;
 
 export async function recognizeQuestionImage(input: ImageToTextInput): Promise<ImageToTextResult> {
+  const startedAt = Date.now();
   const provider = (process.env.OCR_PROVIDER || "placeholder").toLowerCase();
 
   console.info("[OCR] provider:", provider);
   console.info("[OCR] image mime type:", input.mimeType);
   console.info("[OCR] image size bytes:", input.imageByteSize);
 
-  if (provider !== "bestopenapi") {
-    console.info("[OCR] final failed: OCR_PROVIDER is not bestopenapi");
+  if (provider === "tencent") {
+    return recognizeWithTencentFirst(input, startedAt);
+  }
+
+  if (provider === "bestopenapi") {
+    return recognizeWithBestOpenApi(input, { fallbackUsed: false, startedAt });
+  }
+
+  console.info("[OCR] final failed: OCR_PROVIDER is not configured");
+  return {
+    success: false,
+    extractedText: "",
+    subjectGuess: "unknown",
+    message: OCR_PLACEHOLDER_MESSAGE,
+    errorType: "missing_env",
+    durationMs: Date.now() - startedAt,
+    fallbackUsed: false
+  };
+}
+
+async function recognizeWithTencentFirst(input: ImageToTextInput, startedAt: number): Promise<ImageToTextResult> {
+  const fallbackProvider = (process.env.OCR_FALLBACK_PROVIDER || "bestopenapi").toLowerCase();
+  const tencentResult = await recognizeWithTencentOcr(input.imageDataUrl);
+
+  console.info("[OCR Tencent] success:", tencentResult.success);
+  console.info("[OCR Tencent] duration ms:", tencentResult.durationMs);
+  console.info("[OCR Tencent] errorType:", tencentResult.errorType || "none");
+
+  if (tencentResult.success) {
+    const normalizedText = normalizeExtractedText(tencentResult.extractedText);
+    const qualityIssue = getTencentTextQualityIssue(normalizedText);
+
+    if (!qualityIssue) {
+      return {
+        success: true,
+        extractedText: normalizedText,
+        subjectGuess: guessSubject(normalizedText),
+        provider: "tencent",
+        model: tencentResult.model,
+        fallbackUsed: false,
+        durationMs: Date.now() - startedAt
+      };
+    }
+
+    console.info("[OCR Tencent] fallback reason:", qualityIssue);
+    if (fallbackProvider === "bestopenapi") {
+      const fallbackResult = await recognizeWithBestOpenApi(input, { fallbackUsed: true, startedAt });
+      if (fallbackResult.success) {
+        return fallbackResult;
+      }
+
+      console.info("[OCR Tencent] fallback failed, returning Tencent OCR text");
+      return {
+        success: true,
+        extractedText: normalizedText,
+        subjectGuess: guessSubject(normalizedText),
+        provider: "tencent",
+        model: tencentResult.model,
+        fallbackUsed: true,
+        durationMs: Date.now() - startedAt,
+        message: "腾讯云 OCR 已识别到部分文字，视觉模型兜底未成功，请检查识别结果后再诊断。"
+      };
+    }
+
     return {
-      success: false,
-      extractedText: "",
-      subjectGuess: "unknown",
-      message: OCR_PLACEHOLDER_MESSAGE,
-      errorType: "missing_env"
+      success: true,
+      extractedText: normalizedText,
+      subjectGuess: guessSubject(normalizedText),
+      provider: "tencent",
+      model: tencentResult.model,
+      fallbackUsed: false,
+      durationMs: Date.now() - startedAt
     };
   }
 
+  if (fallbackProvider === "bestopenapi") {
+    console.info("[OCR Tencent] fallback reason: tencent_failed");
+    return recognizeWithBestOpenApi(input, { fallbackUsed: true, startedAt });
+  }
+
+  return {
+    success: false,
+    extractedText: "",
+    subjectGuess: "unknown",
+    provider: "tencent",
+    model: tencentResult.model,
+    message: tencentResult.message || OCR_FAILURE_MESSAGE,
+    errorType: tencentResult.errorType || "unknown_error",
+    fallbackUsed: false,
+    durationMs: Date.now() - startedAt
+  };
+}
+
+async function recognizeWithBestOpenApi(
+  input: ImageToTextInput,
+  options: { fallbackUsed: boolean; startedAt: number }
+): Promise<ImageToTextResult> {
   const apiKey = process.env.BESTOPENAPI_API_KEY;
   const baseUrl = process.env.BESTOPENAPI_BASE_URL;
   const model = process.env.BESTOPENAPI_VISION_MODEL;
 
-  console.info("[OCR] BESTOPENAPI_VISION_MODEL:", model || "not configured");
+  console.info("[OCR BestOpenAPI] BESTOPENAPI_VISION_MODEL:", model || "not configured");
 
   if (!apiKey || !baseUrl || !model) {
-    console.info("[OCR] final failed: missing BestOpenAPI OCR env");
+    console.info("[OCR BestOpenAPI] final failed: missing BestOpenAPI OCR env");
     return {
       success: false,
       extractedText: "",
@@ -86,7 +179,9 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
       provider: "bestopenapi",
       model,
       message: OCR_PLACEHOLDER_MESSAGE,
-      errorType: "missing_env"
+      errorType: "missing_env",
+      fallbackUsed: options.fallbackUsed,
+      durationMs: Date.now() - options.startedAt
     };
   }
 
@@ -116,9 +211,9 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
     ]
   };
 
-  console.info("[OCR] final request url:", requestUrl);
-  console.info("[OCR] call mode: direct fetch");
-  console.info("[OCR] request mode: OpenAI-compatible vision chat completions");
+  console.info("[OCR BestOpenAPI] final request url:", requestUrl);
+  console.info("[OCR BestOpenAPI] fallback used:", options.fallbackUsed ? "yes" : "no");
+  console.info("[OCR BestOpenAPI] request mode: OpenAI-compatible vision chat completions");
 
   try {
     const response = await fetch(requestUrl, {
@@ -132,12 +227,12 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
 
     const responseText = await response.text();
     const safeResponseText = sanitizeLogText(responseText);
-    console.info("[OCR] upstream status:", response.status);
-    console.info("[OCR] upstream response text:", safeResponseText);
+    console.info("[OCR BestOpenAPI] upstream status:", response.status);
+    console.info("[OCR BestOpenAPI] upstream response text:", safeResponseText.slice(0, 1200));
 
     if (!response.ok) {
       const classified = classifyUpstreamError(response.status, responseText);
-      console.info("[OCR] final failed:", classified.errorType);
+      console.info("[OCR BestOpenAPI] final failed:", classified.errorType);
       return {
         success: false,
         extractedText: "",
@@ -145,7 +240,9 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
         provider: "bestopenapi",
         model,
         message: classified.message,
-        errorType: classified.errorType
+        errorType: classified.errorType,
+        fallbackUsed: options.fallbackUsed,
+        durationMs: Date.now() - options.startedAt
       };
     }
 
@@ -153,7 +250,7 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
     const extractedText = normalizeExtractedText(rawContent);
 
     if (!extractedText) {
-      console.info("[OCR] final failed: json_parse_error");
+      console.info("[OCR BestOpenAPI] final failed: json_parse_error");
       return {
         success: false,
         extractedText: "",
@@ -161,23 +258,27 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
         provider: "bestopenapi",
         model,
         message: OCR_FAILURE_MESSAGE,
-        errorType: "json_parse_error"
+        errorType: "json_parse_error",
+        fallbackUsed: options.fallbackUsed,
+        durationMs: Date.now() - options.startedAt
       };
     }
 
-    console.info("[OCR] final success");
+    console.info("[OCR BestOpenAPI] final success");
     return {
       success: true,
       extractedText,
       subjectGuess: guessSubject(extractedText),
       provider: "bestopenapi",
-      model
+      model,
+      fallbackUsed: options.fallbackUsed,
+      durationMs: Date.now() - options.startedAt
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const errorType = classifyNetworkError(message);
-    console.error("[OCR] request error:", sanitizeLogText(message));
-    console.info("[OCR] final failed:", errorType);
+    console.error("[OCR BestOpenAPI] request error:", sanitizeLogText(message));
+    console.info("[OCR BestOpenAPI] final failed:", errorType);
 
     return {
       success: false,
@@ -186,9 +287,35 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
       provider: "bestopenapi",
       model,
       message: errorType === "network_fetch_failed" ? OCR_NETWORK_FINAL_MESSAGE : OCR_FAILURE_MESSAGE,
-      errorType
+      errorType,
+      fallbackUsed: options.fallbackUsed,
+      durationMs: Date.now() - options.startedAt
     };
   }
+}
+
+function getTencentTextQualityIssue(text: string) {
+  const compact = text.replace(/\s+/g, "");
+
+  if (compact.length < 50) return "too_short";
+  if (!/[\u4e00-\u9fa5A-Za-z0-9]/.test(compact)) return "garbled";
+  if (getGarbledRatio(compact) > 0.35) return "garbled";
+  if (!hasChoiceOptions(text)) return "missing_options";
+
+  return "";
+}
+
+function hasChoiceOptions(text: string) {
+  return ["A", "B", "C", "D"].every((option) => {
+    const pattern = new RegExp(`(^|\\n|\\s|[（(])${option}([.．、)）]|\\s+)`, "i");
+    return pattern.test(text);
+  });
+}
+
+function getGarbledRatio(text: string) {
+  if (!text) return 1;
+  const suspicious = text.match(/[�□■◆◇]{1}|[^\u4e00-\u9fa5A-Za-z0-9\s，。！？；：、,.!?;:()（）\[\]【】+\-*/=<>≤≥%℃·^_￥$&]/g) || [];
+  return suspicious.length / text.length;
 }
 
 function buildBestOpenApiUrl(baseUrl: string) {
