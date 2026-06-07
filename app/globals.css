@@ -98,6 +98,12 @@ button { border: 0; }
 .lh-upload-card { grid-column: span 1; }
 .lh-preview-card { align-self: start; }
 .lh-form-row { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lh-grade-selector { align-items: center; background: #f8fbff; border: 1px solid #dbe7f5; border-radius: 8px; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) auto; margin: 0 0 16px; padding: 14px; }
+.lh-grade-selector strong { color: #1e293b; display: block; font-weight: 900; margin-bottom: 4px; }
+.lh-grade-selector p { color: var(--muted); line-height: 1.6; margin: 0; }
+.lh-grade-options { background: #eef6ff; border: 1px solid #dbeafe; border-radius: 8px; display: inline-grid; gap: 4px; grid-template-columns: repeat(3, minmax(58px, 1fr)); padding: 4px; }
+.lh-grade-options button { background: transparent; border-radius: 7px; color: #475569; cursor: pointer; font-weight: 900; min-height: 36px; padding: 0 12px; }
+.lh-grade-options button.active { background: #fff; box-shadow: 0 8px 18px rgba(37, 99, 235, 0.13); color: var(--blue); }
 .field { display: grid; gap: 8px; margin-bottom: 16px; }
 .field label { color: #1e293b; font-weight: 900; }
 .input, .textarea, .select { background: #fff; border: 1px solid #dbe7f5; border-radius: 8px; color: var(--text); outline: none; padding: 12px; width: 100%; }
@@ -197,7 +203,8 @@ h1 { color: var(--ink); font-size: 44px; line-height: 1.12; margin: 0 0 16px; }
   .lh-hero-card { grid-template-columns: 1fr; min-height: auto; padding: 24px; }
   .lh-hero-card h2 { font-size: 30px; }
   .lh-hero-visual { display: none; }
-  .lh-stat-grid, .lh-toolbox-grid, .lh-form-row, .lh-option-grid, .lh-concept-grid, .model-grid, .kv-grid, .hero, .subject-grid, .form-wrap { grid-template-columns: 1fr; }
+  .lh-stat-grid, .lh-toolbox-grid, .lh-form-row, .lh-grade-selector, .lh-option-grid, .lh-concept-grid, .model-grid, .kv-grid, .hero, .subject-grid, .form-wrap { grid-template-columns: 1fr; }
+  .lh-grade-options { width: 100%; }
   .lh-practice-row, .lh-practice-topline { grid-template-columns: 38px 1fr; }
   .lh-level-pill { justify-self: start; }
   .report-header { display: grid; }
