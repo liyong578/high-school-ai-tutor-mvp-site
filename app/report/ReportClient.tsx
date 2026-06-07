@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
 import ToolboxCard from "@/components/ToolboxCard";
 import { mockReport } from "@/lib/mockReport";
-import type { ChoiceAnswer, PracticeQuestion, StudyReport } from "@/lib/types";
+import type { ChoiceAnswer, Grade, PracticeQuestion, StudyReport } from "@/lib/types";
 
 type PracticeState = {
   studentAnswer: string;
@@ -36,7 +36,8 @@ export default function ReportClient() {
   useEffect(() => {
     const stored = sessionStorage.getItem("latestStudyReport");
     const storedQuestion = sessionStorage.getItem("latestQuestionText") || "";
-    const initialReport = stored ? JSON.parse(stored) as StudyReport : mockReport("physics", "不确定");
+    const parsedReport = stored ? JSON.parse(stored) as StudyReport : mockReport("physics", "不确定");
+    const initialReport = { ...parsedReport, grade: normalizeGrade(parsedReport.grade) };
     setReport(initialReport);
     setOriginalQuestion(storedQuestion);
 
@@ -58,6 +59,7 @@ export default function ReportClient() {
   }, []);
 
   const currentReport = report;
+  const reportGrade = normalizeGrade(currentReport?.grade);
   const practiceCacheKey = useMemo(() => (currentReport ? buildPracticeCacheKey(originalQuestion, currentReport) : ""), [originalQuestion, currentReport]);
 
   if (!currentReport) {
@@ -99,6 +101,7 @@ export default function ReportClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           originalQuestion,
+          grade: reportGrade,
           subject: currentReport.topicCard.subject === "化学" ? "chemistry" : "physics",
           chapter: currentReport.topicCard.chapter,
           knowledgePoint: currentReport.topicCard.knowledgePoints.join("、"),
@@ -194,6 +197,7 @@ export default function ReportClient() {
               <p>先把题目归到正确的知识位置。</p>
             </div>
             <div className="lh-stat-grid compact">
+              <InfoTile label="年级" value={reportGrade} icon="级" />
               <InfoTile label="科目" value={currentReport.topicCard.subject} icon="科" />
               <InfoTile label="章节" value={currentReport.topicCard.chapter} icon="章" />
               <InfoTile label="知识点" value={currentReport.topicCard.knowledgePoints.join("、")} icon="点" />
@@ -417,8 +421,12 @@ function isChoiceAnswerVisible(choiceAnswer: StudyReport["choiceAnswer"]): choic
 }
 
 function buildPracticeCacheKey(question: string, report: StudyReport) {
-  const source = [question, report.topicCard.subject, report.topicCard.chapter, report.topicCard.knowledgePoints.join("、"), report.errorDiagnosis.tags.join("、")].join("|");
+  const source = [normalizeGrade(report.grade), question, report.topicCard.subject, report.topicCard.chapter, report.topicCard.knowledgePoints.join("、"), report.errorDiagnosis.tags.join("、")].join("|");
   return `practiceQuestions:${hashString(source)}`;
+}
+
+function normalizeGrade(value: unknown): Grade {
+  return value === "高一" || value === "高三" ? value : "高二";
 }
 
 function hashString(value: string) {
