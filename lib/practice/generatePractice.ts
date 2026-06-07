@@ -27,7 +27,7 @@ export async function generatePracticeQuestions(input: GeneratePracticeInput): P
 
   if (provider === "mock") {
     return {
-      questions: mockReport(input.subject, input.chapter || "不确定").practiceQuestions,
+      questions: withDifficulty(mockReport(input.subject, input.chapter || "不确定").practiceQuestions, []),
       model: "mock",
       modelCallMs: Date.now() - startedAt
     };
@@ -82,7 +82,7 @@ async function generateWithBestOpenApi(input: GeneratePracticeInput, startedAt: 
   const content = extractAssistantContent(responseText);
   const rawQuestions = parseQuestionsFromText(content);
   return {
-    questions: normalizePracticeQuestions(rawQuestions, input.mistakeTags).slice(0, 3),
+    questions: withDifficulty(normalizePracticeQuestions(rawQuestions, input.mistakeTags).slice(0, 3), rawQuestions),
     model,
     modelCallMs: Date.now() - startedAt
   };
@@ -135,6 +135,15 @@ function parseQuestionsFromText(text: string): unknown[] {
   if (!jsonText) throw new Error("同类题生成结果不是有效 JSON。");
   const parsed = JSON.parse(jsonText) as { practiceQuestions?: unknown[] } | unknown[];
   return Array.isArray(parsed) ? parsed : Array.isArray(parsed.practiceQuestions) ? parsed.practiceQuestions : [];
+}
+
+function withDifficulty(questions: PracticeQuestion[], rawQuestions: unknown[]) {
+  const fallback = ["基础", "中等", "中等或较难"];
+  return questions.map((question, index) => {
+    const raw = rawQuestions[index] as { difficulty?: unknown } | undefined;
+    const difficulty = typeof raw?.difficulty === "string" && raw.difficulty.trim() ? raw.difficulty.trim() : question.difficulty || fallback[index] || "中等";
+    return { ...question, difficulty };
+  });
 }
 
 function extractAssistantContent(responseText: string) {
