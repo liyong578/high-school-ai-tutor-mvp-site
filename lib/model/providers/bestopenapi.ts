@@ -1,4 +1,4 @@
-import { buildDiagnosisSystemPrompt, buildDiagnosisUserPrompt, normalizeReport } from "@/lib/model/reportPrompt";
+import { buildDiagnosisSystemPrompt, buildDiagnosisUserPrompt, normalizeGrade, normalizeReport } from "@/lib/model/reportPrompt";
 import type { ModelProvider } from "@/lib/model/types";
 import type { StudyReport } from "@/lib/types";
 
@@ -28,6 +28,7 @@ export const bestOpenApiProvider: ModelProvider = {
 
     console.info("[BestOpenAPI] request url:", requestUrl);
     console.info("[BestOpenAPI] model:", model);
+    console.info("[BestOpenAPI] grade:", normalizeGrade(input.grade));
     console.info("[BestOpenAPI] call mode: direct fetch");
 
     const response = await fetch(requestUrl, {
@@ -49,8 +50,9 @@ export const bestOpenApiProvider: ModelProvider = {
 
     const content = extractAssistantContent(responseText);
     const report = parseReportFromText(content);
+    const normalizedReport = normalizeReport(report);
 
-    return normalizeReport(report);
+    return { ...normalizedReport, grade: normalizeGrade(input.grade) };
   }
 };
 
