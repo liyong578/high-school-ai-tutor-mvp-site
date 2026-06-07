@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
 import ToolboxCard from "@/components/ToolboxCard";
 import { mockReport } from "@/lib/mockReport";
@@ -28,26 +28,100 @@ const defaultPracticeState: PracticeState = {
 export default function ReportClient() {
   const [report, setReport] = useState<StudyReport | null>(null);
   const [originalQuestion, setOriginalQuestion] = useState("");
+  const [practiceQuestions, setPracticeQuestions] = useState<PracticeQuestion[]>([]);
   const [practiceStates, setPracticeStates] = useState<Record<string, PracticeState>>({});
+  const [practiceLoading, setPracticeLoading] = useState(false);
+  const [practiceError, setPracticeError] = useState("");
 
   useEffect(() => {
     const stored = sessionStorage.getItem("latestStudyReport");
     const storedQuestion = sessionStorage.getItem("latestQuestionText") || "";
-    setReport(stored ? JSON.parse(stored) : mockReport("physics", "不确定"));
+    const initialReport = stored ? JSON.parse(stored) as StudyReport : mockReport("physics", "不确定");
+    setReport(initialReport);
     setOriginalQuestion(storedQuestion);
+
+    const cacheKey = buildPracticeCacheKey(storedQuestion, initialReport);
+    const cached = sessionStorage.getItem(cacheKey);
+    if (cached) {
+      try {
+        setPracticeQuestions(JSON.parse(cached) as PracticeQuestion[]);
+        return;
+      } catch {
+        sessionStorage.removeItem(cacheKey);
+      }
+    }
+
+    if (initialReport.practiceQuestions?.length) {
+      setPracticeQuestions(initialReport.practiceQuestions);
+      sessionStorage.setItem(cacheKey, JSON.stringify(initialReport.practiceQuestions));
+    }
   }, []);
 
-  if (!report) {
+  const currentReport = report;
+  const practiceCacheKey = useMemo(() => (currentReport ? buildPracticeCacheKey(originalQuestion, currentReport) : ""), [originalQuestion, currentReport]);
+
+  if (!currentReport) {
     return <div className="container">正在加载错题诊断报告...</div>;
   }
-
-  const currentReport = report;
 
   function updatePracticeState(id: string, patch: Partial<PracticeState>) {
     setPracticeStates((current) => ({
       ...current,
       [id]: { ...(current[id] || defaultPracticeState), ...patch }
     }));
+  }
+
+  async function handleGeneratePractice() {
+    if (!currentReport || practiceLoading) return;
+
+    if (practiceQuestions.length > 0) {
+      setPracticeError("");
+      return;
+    }
+
+    const cached = sessionStorage.getItem(practiceCacheKey);
+    if (cached) {
+      try {
+        setPracticeQuestions(JSON.parse(cached) as PracticeQuestion[]);
+        setPracticeError("");
+        return;
+      } catch {
+        sessionStorage.removeItem(practiceCacheKey);
+      }
+    }
+
+    setPracticeLoading(true);
+    setPracticeError("");
+
+    try {
+      const response = await fetch("/api/practice/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          originalQuestion,
+          subject: currentReport.topicCard.subject === "化学" ? "chemistry" : "physics",
+          chapter: currentReport.topicCard.chapter,
+          knowledgePoint: currentReport.topicCard.knowledgePoints.join("、"),
+          difficulty: currentReport.topicCard.difficulty,
+          mistakeTags: currentReport.errorDiagnosis.tags,
+          mistakeReason: currentReport.errorDiagnosis.reason,
+          correctAnswer: currentReport.choiceAnswer?.correctContent || currentReport.choiceAnswer?.correctOption || "",
+          reportSummary: currentReport.reviewAdvice.parentSummary || currentReport.reviewAdvice.nextStep
+        })
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data.success || !Array.isArray(data.practiceQuestions)) {
+        throw new Error(data.message || "针对练习生成失败，请稍后再试。");
+      }
+
+      setPracticeQuestions(data.practiceQuestions);
+      sessionStorage.setItem(practiceCacheKey, JSON.stringify(data.practiceQuestions));
+    } catch (error) {
+      setPracticeError(error instanceof Error ? error.message : "针对练习生成失败，请稍后再试。");
+    } finally {
+      setPracticeLoading(false);
+    }
   }
 
   async function handlePracticeSubmit(item: PracticeQuestion) {
@@ -108,7 +182,7 @@ export default function ReportClient() {
           <section className="lh-report-title-card">
             <p className="lh-kicker">错题诊断报告</p>
             <h2>这道错题的关键，不只是答案。</h2>
-            <p>下面按考点、错因、概念、解题路径、同类训练展开看。</p>
+            <p>下面按考点、错因、概念、解题路径展开看。看完后，可以再生成三道针对练习。</p>
           </section>
 
           {isChoiceAnswerVisible(currentReport.choiceAnswer) ? <ChoiceAnswerCard choiceAnswer={currentReport.choiceAnswer} /> : null}
@@ -173,24 +247,38 @@ export default function ReportClient() {
 
           <section className="lh-card lh-practice-card">
             <div className="lh-section-head compact">
-              <h2>同类题训练 / 三道陪练题</h2>
-              <p>先尝试，再看提示，最后看完整解析。</p>
+              <h2>接下来练一练</h2>
+              <p>这道题暴露出你的薄弱点。你可以生成 3 道同类训练题，检查自己是否真正掌握。</p>
             </div>
-            <div className="lh-practice-cards">
-              {currentReport.practiceQuestions.map((item, index) => {
-                const itemId = item.id || `practice-${index + 1}`;
-                const normalizedItem = { ...item, id: itemId };
-                return (
-                  <PracticeQuestionCard
-                    item={normalizedItem}
-                    key={itemId}
-                    onSubmit={() => handlePracticeSubmit(normalizedItem)}
-                    state={practiceStates[itemId] || defaultPracticeState}
-                    updateState={(patch) => updatePracticeState(itemId, patch)}
-                  />
-                );
-              })}
-            </div>
+
+            {practiceQuestions.length === 0 ? (
+              <div className="lh-compact-text">
+                <p>先把上面的错因和解题路径看懂，再开始针对练习，效果更好。</p>
+                <button className="lh-primary-button" disabled={practiceLoading} onClick={handleGeneratePractice} type="button">
+                  {practiceLoading ? "正在生成针对练习..." : "开始针对练习"}
+                </button>
+                {practiceError ? <p className="lh-warning-note">{practiceError}</p> : null}
+              </div>
+            ) : (
+              <>
+                <div className="lh-practice-cards">
+                  {practiceQuestions.map((item, index) => {
+                    const itemId = item.id || `practice-${index + 1}`;
+                    const normalizedItem = { ...item, id: itemId };
+                    return (
+                      <PracticeQuestionCard
+                        item={normalizedItem}
+                        key={itemId}
+                        onSubmit={() => handlePracticeSubmit(normalizedItem)}
+                        state={practiceStates[itemId] || defaultPracticeState}
+                        updateState={(patch) => updatePracticeState(itemId, patch)}
+                      />
+                    );
+                  })}
+                </div>
+                {practiceError ? <p className="lh-warning-note">{practiceError}</p> : null}
+              </>
+            )}
           </section>
         </main>
 
@@ -301,7 +389,7 @@ function ParentSummaryCard({ report }: { report: StudyReport }) {
         <h2>家长摘要</h2>
         <p>家长也能快速看懂的学习反馈。</p>
       </div>
-      <p>{report.reviewAdvice.parentSummary || `孩子本次主要卡在【${report.reviewAdvice.weakPoint}】，建议先完成 3 道同类题训练，再回看本题解析。`}</p>
+      <p>{report.reviewAdvice.parentSummary || `孩子本次主要卡在【${report.reviewAdvice.weakPoint}】，建议先回看错因和概念，再生成 3 道同类题练习。`}</p>
       <div className="lh-summary-stack">
         <div>
           <strong>错因标签</strong>
@@ -323,4 +411,17 @@ function ParentSummaryCard({ report }: { report: StudyReport }) {
 
 function isChoiceAnswerVisible(choiceAnswer: StudyReport["choiceAnswer"]): choiceAnswer is ChoiceAnswer {
   return Boolean(choiceAnswer && (choiceAnswer.correctOption || choiceAnswer.reason));
+}
+
+function buildPracticeCacheKey(question: string, report: StudyReport) {
+  const source = [question, report.topicCard.subject, report.topicCard.chapter, report.topicCard.knowledgePoints.join("、"), report.errorDiagnosis.tags.join("、")].join("|");
+  return `practiceQuestions:${hashString(source)}`;
+}
+
+function hashString(value: string) {
+  let hash = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    hash = (hash * 31 + value.charCodeAt(index)) >>> 0;
+  }
+  return hash.toString(16);
 }
