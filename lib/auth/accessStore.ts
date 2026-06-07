@@ -78,7 +78,7 @@ export async function verifyAccessCode(input: VerifyAccessInput) {
 export async function assertCanUseDiagnosis(session: AuthSession) {
   const record = await getAccessCodeRecord(normalizeCode(session.code));
   if (!record) {
-    return { success: false, message: "体验码不存在" };
+    return { success: false, message: "体验码不正确，请重新输入。" };
   }
 
   if (!record.is_active) {
@@ -134,7 +134,7 @@ function validateAccessInput(input: { phone: string; studentName: string; grade:
 async function validateCodeUsage(code: string, phone: string): Promise<AccessValidation> {
   const record = await getAccessCodeRecord(code);
   if (!record) {
-    return { success: false, message: "体验码不存在" };
+    return { success: false, message: "体验码不正确，请重新输入。" };
   }
 
   if (!record.is_active) {
