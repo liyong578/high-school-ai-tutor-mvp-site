@@ -37,6 +37,7 @@ export async function POST(request: Request) {
     console.info("[OCR] image mime type:", file.type || "unknown");
     console.info("[OCR] image size bytes:", file.size);
     console.info("[OCR] provider:", process.env.OCR_PROVIDER || "not configured");
+    console.info("[OCR] fallback provider:", process.env.OCR_FALLBACK_PROVIDER || "not configured");
     console.info("[OCR] model:", process.env.BESTOPENAPI_VISION_MODEL || "not configured");
     console.info("[OCR] authorized phone:", maskPhone(session.phone));
 
@@ -72,19 +73,27 @@ export async function POST(request: Request) {
           message: result.message || OCR_FAILURE_MESSAGE,
           errorType: result.errorType || "unknown_error",
           provider: result.provider,
-          model: result.model
+          model: result.model,
+          fallbackUsed: result.fallbackUsed || false,
+          durationMs: result.durationMs
         },
         { status: 400 }
       );
     }
 
     console.info("[OCR] final success");
+    console.info("[OCR] final provider:", result.provider || "unknown");
+    console.info("[OCR] fallback used:", result.fallbackUsed ? "yes" : "no");
+    console.info("[OCR] duration ms:", result.durationMs || 0);
+
     return NextResponse.json({
       success: true,
       extractedText: result.extractedText,
       subjectGuess: result.subjectGuess || "unknown",
       provider: result.provider,
-      model: result.model
+      model: result.model,
+      fallbackUsed: result.fallbackUsed || false,
+      durationMs: result.durationMs || 0
     });
   } catch (error) {
     console.error("[OCR] final failed:", error instanceof Error ? error.message : String(error));
