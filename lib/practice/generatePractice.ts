@@ -1,11 +1,12 @@
 import { mockReport } from "@/lib/mockReport";
 import { normalizePracticeQuestions } from "@/lib/model/reportPrompt";
-import type { PracticeQuestion, Subject } from "@/lib/types";
+import type { Grade, PracticeQuestion, Subject } from "@/lib/types";
 import { FetchWithRetryError, fetchWithRetry } from "@/lib/utils/fetchWithRetry";
 
 type GeneratePracticeInput = {
   originalQuestion: string;
   subject: Subject;
+  grade?: Grade;
   chapter?: string;
   knowledgePoint?: string;
   difficulty?: string;
@@ -27,7 +28,7 @@ export async function generatePracticeQuestions(input: GeneratePracticeInput): P
 
   if (provider === "mock") {
     return {
-      questions: withDifficulty(mockReport(input.subject, input.chapter || "不确定").practiceQuestions, []),
+      questions: withDifficulty(mockReport(input.subject, input.chapter || "不确定").practiceQuestions, [], normalizeGrade(input.grade)),
       model: "mock",
       modelCallMs: Date.now() - startedAt
     };
@@ -45,6 +46,7 @@ async function generateWithBestOpenApi(input: GeneratePracticeInput, startedAt: 
   if (!baseUrl) throw new Error("缺少 BESTOPENAPI_BASE_URL。请在 Vercel 环境变量中配置。");
 
   const requestUrl = buildChatCompletionsUrl(baseUrl);
+  const grade = normalizeGrade(input.grade);
   const response = await fetchWithRetry(requestUrl, {
     method: "POST",
     timeoutMs: 30000,
@@ -56,14 +58,15 @@ async function generateWithBestOpenApi(input: GeneratePracticeInput, startedAt: 
     body: JSON.stringify({
       model,
       messages: [
-        { role: "system", content: buildPracticeSystemPrompt() },
-        { role: "user", content: buildPracticeUserPrompt(input) }
+        { role: "system", content: buildPracticeSystemPrompt(grade) },
+        { role: "user", content: buildPracticeUserPrompt({ ...input, grade }) }
       ]
     }),
     onAttemptStart: (log) => {
       console.info(`[Practice Generate API] attempt ${log.attempt}/${log.maxAttempts} start`);
       console.info("[Practice Generate API] request url:", log.finalUrl);
       console.info("[Practice Generate API] model:", model);
+      console.info("[Practice Generate API] grade:", grade);
     },
     onAttempt: (log) => {
       console.info(`[Practice Generate API] attempt ${log.attempt}/${log.maxAttempts} result`);
@@ -82,15 +85,17 @@ async function generateWithBestOpenApi(input: GeneratePracticeInput, startedAt: 
   const content = extractAssistantContent(responseText);
   const rawQuestions = parseQuestionsFromText(content);
   return {
-    questions: withDifficulty(normalizePracticeQuestions(rawQuestions, input.mistakeTags).slice(0, 3), rawQuestions),
+    questions: withDifficulty(normalizePracticeQuestions(rawQuestions, input.mistakeTags).slice(0, 3), rawQuestions, grade),
     model,
     modelCallMs: Date.now() - startedAt
   };
 }
 
-function buildPracticeSystemPrompt() {
+function buildPracticeSystemPrompt(grade: Grade) {
   return [
-    "你是高二物理化学错题陪练的同类题出题老师。",
+    "你是练会物化的同类题出题老师。练会物化 = 高中物理化学 AI错因陪练系统。",
+    `学生当前年级：${grade}。请生成适合该年级阶段的同类训练题。`,
+    getGradePracticeStrategy(grade),
     "只生成 3 道针对练习题，不要重新生成诊断报告。",
     "题目必须围绕原题考点和错因，不能只是把原题换几个字。",
     "解析要简洁清楚，避免过长。",
@@ -99,10 +104,13 @@ function buildPracticeSystemPrompt() {
 }
 
 function buildPracticeUserPrompt(input: GeneratePracticeInput) {
+  const grade = normalizeGrade(input.grade);
+
   return JSON.stringify(
     {
       originalQuestion: input.originalQuestion,
       subject: input.subject === "physics" ? "物理" : "化学",
+      grade,
       chapter: input.chapter || "不确定",
       knowledgePoint: input.knowledgePoint || "不确定",
       difficulty: input.difficulty || "中等",
@@ -112,22 +120,34 @@ function buildPracticeUserPrompt(input: GeneratePracticeInput) {
       reportSummary: input.reportSummary || "未提供",
       requirements: [
         "生成 3 道题：基础巩固题、同难度变式题、易错陷阱题。",
-        "基础巩固题比原题略低，确认核心概念。",
+        "基础巩固题用于确认核心概念是否真正理解。",
         "同难度变式题与原题考点一致，但条件、问法、数字或情境要变化。",
         "易错陷阱题针对原错因设置陷阱。",
         "每道题 explanation 控制在 2-4 句，hint 控制在 1 句。"
       ],
       outputShape: {
         practiceQuestions: [
-          { id: "basic-1", title: "基础巩固题", purpose: "训练目的", question: "题目", difficulty: "基础", answer: "答案", explanation: "简洁解析", hint: "提示" },
-          { id: "similar-1", title: "同难度变式题", purpose: "训练目的", question: "题目", difficulty: "中等", answer: "答案", explanation: "简洁解析", hint: "提示" },
-          { id: "trap-1", title: "易错陷阱题", purpose: "训练目的", question: "题目", difficulty: "中等或较难", answer: "答案", explanation: "简洁解析", hint: "提示" }
+          { id: "basic-1", title: "基础巩固题", purpose: "训练目的", question: "题目", difficulty: grade === "高一" ? "基础" : "基础巩固", answer: "答案", explanation: "简洁解析", hint: "提示" },
+          { id: "similar-1", title: "同难度变式题", purpose: "训练目的", question: "题目", difficulty: grade === "高三" ? "高考同难度" : "中等", answer: "答案", explanation: "简洁解析", hint: "提示" },
+          { id: "trap-1", title: "易错陷阱题", purpose: "训练目的", question: "题目", difficulty: grade === "高三" ? "高考易错" : "中等或较难", answer: "答案", explanation: "简洁解析", hint: "提示" }
         ]
       }
     },
     null,
     2
   );
+}
+
+function getGradePracticeStrategy(grade: Grade) {
+  if (grade === "高一") {
+    return "高一策略：基础巩固题更简单，帮助理解概念；同难度变式不要跨度太大；易错陷阱题以基础定义和条件判断为主。";
+  }
+
+  if (grade === "高三") {
+    return "高三策略：基础巩固题用于查漏；同难度变式更接近高考题表达；易错陷阱题突出高考常见设坑、排除法和综合判断。";
+  }
+
+  return "高二策略：基础巩固题围绕本章核心概念；同难度变式贴近原题难度；易错陷阱题围绕原错因设计。";
 }
 
 function parseQuestionsFromText(text: string): unknown[] {
@@ -137,13 +157,17 @@ function parseQuestionsFromText(text: string): unknown[] {
   return Array.isArray(parsed) ? parsed : Array.isArray(parsed.practiceQuestions) ? parsed.practiceQuestions : [];
 }
 
-function withDifficulty(questions: PracticeQuestion[], rawQuestions: unknown[]) {
-  const fallback = ["基础", "中等", "中等或较难"];
+function withDifficulty(questions: PracticeQuestion[], rawQuestions: unknown[], grade: Grade) {
+  const fallback = grade === "高一" ? ["基础", "基础到中等", "基础易错"] : grade === "高三" ? ["查漏基础", "高考同难度", "高考易错"] : ["基础", "中等", "中等或较难"];
   return questions.map((question, index) => {
     const raw = rawQuestions[index] as { difficulty?: unknown } | undefined;
     const difficulty = typeof raw?.difficulty === "string" && raw.difficulty.trim() ? raw.difficulty.trim() : question.difficulty || fallback[index] || "中等";
     return { ...question, difficulty };
   });
+}
+
+function normalizeGrade(value: unknown): Grade {
+  return value === "高一" || value === "高三" ? value : "高二";
 }
 
 function extractAssistantContent(responseText: string) {
