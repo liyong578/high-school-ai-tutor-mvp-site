@@ -1,8 +1,8 @@
 import { recognizeWithTencentOcr } from "@/lib/model/providers/tencentOcr";
 
 type SubjectGuess = "physics" | "chemistry" | "unknown";
-
 type OcrProvider = "tencent" | "bestopenapi";
+type OcrQuality = "good" | "medium" | "poor";
 
 type ImageToTextResult = {
   success: boolean;
@@ -20,12 +20,18 @@ type ImageToTextResult = {
   bestopenapiDurationMs?: number;
   tencentTextLength?: number;
   hasOptions?: boolean;
+  isGoodEnough?: boolean;
+  quality?: OcrQuality;
 };
 
 type ImageToTextInput = {
   imageDataUrl: string;
   mimeType: string;
   imageByteSize: number;
+};
+
+type RecognitionOptions = {
+  forceVision?: boolean;
 };
 
 const OCR_PLACEHOLDER_MESSAGE = "图片识别接口待接入，请先手动输入题目文字。";
@@ -65,17 +71,37 @@ D. ……
 看不清内容：
 如果没有，写“无”。`;
 
-export async function recognizeQuestionImage(input: ImageToTextInput): Promise<ImageToTextResult> {
+export async function recognizeQuestionImage(input: ImageToTextInput, options: RecognitionOptions = {}): Promise<ImageToTextResult> {
   const startedAt = Date.now();
-  const provider = (process.env.OCR_PROVIDER || "placeholder").trim().toLowerCase();
+  const provider = (process.env.OCR_PROVIDER || "tencent").trim().toLowerCase();
   const tencentConfigured = Boolean(process.env.TENCENT_SECRET_ID?.trim() && process.env.TENCENT_SECRET_KEY?.trim());
-  const activeProvider = provider === "tencent" ? "tencent" : provider === "bestopenapi" ? "bestopenapi" : "none";
+  const activeProvider = options.forceVision ? "bestopenapi" : provider === "tencent" ? "tencent" : provider === "bestopenapi" ? "bestopenapi" : "none";
 
   console.info(`[OCR] OCR_PROVIDER=${provider}`);
   console.info(`[OCR] activeProvider=${activeProvider}`);
   console.info(`[OCR] tencentConfigured=${tencentConfigured ? "true" : "false"}`);
   console.info("[OCR Router] image mime type:", input.mimeType);
   console.info("[OCR Router] image size bytes:", input.imageByteSize);
+
+  if (options.forceVision) {
+    console.info("[OCR] calling vision fallback");
+    const result = await recognizeWithBestOpenApi(input, { fallbackUsed: false, fallbackReason: "manual_vision_supplement", startedAt });
+    logOcrSummary({
+      configuredProvider: provider,
+      activeProvider: result.provider || "bestopenapi",
+      tencentConfigured,
+      tencentDurationMs: 0,
+      bestopenapiDurationMs: result.bestopenapiDurationMs || result.durationMs || 0,
+      fallbackUsed: false,
+      fallbackReason: "manual_vision_supplement",
+      totalDurationMs: result.durationMs || Date.now() - startedAt,
+      tencentTextLength: 0,
+      hasOptions: false,
+      isGoodEnough: result.success,
+      quality: result.success ? "good" : "poor"
+    });
+    return { ...result, fallbackUsed: false, fallbackReason: "manual_vision_supplement" };
+  }
 
   if (provider === "tencent") {
     if (!tencentConfigured) {
@@ -90,7 +116,9 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
         fallbackReason: "tencent_missing_env",
         totalDurationMs,
         tencentTextLength: 0,
-        hasOptions: false
+        hasOptions: false,
+        isGoodEnough: false,
+        quality: "poor"
       });
       return {
         success: false,
@@ -106,7 +134,9 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
         tencentDurationMs: 0,
         bestopenapiDurationMs: 0,
         tencentTextLength: 0,
-        hasOptions: false
+        hasOptions: false,
+        isGoodEnough: false,
+        quality: "poor"
       };
     }
 
@@ -125,7 +155,9 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
       fallbackReason: "",
       totalDurationMs: result.durationMs || Date.now() - startedAt,
       tencentTextLength: 0,
-      hasOptions: false
+      hasOptions: false,
+      isGoodEnough: result.success,
+      quality: result.success ? "good" : "poor"
     });
     return result;
   }
@@ -141,7 +173,9 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
     fallbackReason: "provider_not_configured",
     totalDurationMs,
     tencentTextLength: 0,
-    hasOptions: false
+    hasOptions: false,
+    isGoodEnough: false,
+    quality: "poor"
   });
 
   return {
@@ -155,7 +189,9 @@ export async function recognizeQuestionImage(input: ImageToTextInput): Promise<I
     fallbackReason: "provider_not_configured",
     durationMs: totalDurationMs,
     tencentTextLength: 0,
-    hasOptions: false
+    hasOptions: false,
+    isGoodEnough: false,
+    quality: "poor"
   };
 }
 
@@ -171,113 +207,17 @@ async function recognizeWithTencentFirst(
   const tencentResult = await recognizeWithTencentOcr(input.imageDataUrl);
   const tencentDurationMs = tencentResult.durationMs;
   const rawTencentText = tencentResult.extractedText || "";
-  const tencentTextLength = getCompactTextLength(rawTencentText);
-  const hasOptions = hasChoiceOptions(rawTencentText);
+  const assessment = assessTencentOcrText(rawTencentText);
 
   console.info(`[OCR] tencentDurationMs=${tencentDurationMs}`);
-  console.info(`[OCR] tencentTextLength=${tencentTextLength}`);
-  console.info(`[OCR] hasOptions=${hasOptions ? "true" : "false"}`);
+  console.info(`[OCR] tencentTextLength=${assessment.textLength}`);
+  console.info(`[OCR] isGoodEnough=${assessment.isGoodEnough ? "true" : "false"}`);
+  console.info(`[OCR] hasOptions=${assessment.hasOptions ? "true" : "false"}`);
   console.info("[OCR Tencent] success:", tencentResult.success);
   console.info("[OCR Tencent] errorType:", tencentResult.errorType || "none");
 
-  if (tencentResult.success) {
+  if (tencentResult.success && assessment.isGoodEnough) {
     const normalizedText = normalizeExtractedText(rawTencentText);
-    const qualityIssue = getTencentTextQualityIssue(rawTencentText);
-
-    if (!qualityIssue) {
-      const totalDurationMs = Date.now() - startedAt;
-      logOcrSummary({
-        configuredProvider,
-        activeProvider: "tencent",
-        tencentConfigured,
-        tencentDurationMs,
-        bestopenapiDurationMs: 0,
-        fallbackUsed: false,
-        fallbackReason: "",
-        totalDurationMs,
-        tencentTextLength,
-        hasOptions
-      });
-      return {
-        success: true,
-        extractedText: normalizedText,
-        subjectGuess: guessSubject(normalizedText),
-        provider: "tencent",
-        activeProvider: "tencent",
-        model: tencentResult.model,
-        fallbackUsed: false,
-        fallbackReason: "",
-        durationMs: totalDurationMs,
-        tencentDurationMs,
-        bestopenapiDurationMs: 0,
-        tencentTextLength,
-        hasOptions
-      };
-    }
-
-    console.info("[OCR Tencent] fallbackReason:", qualityIssue);
-    if (fallbackProvider === "bestopenapi") {
-      const fallbackResult = await recognizeWithBestOpenApi(input, { fallbackUsed: true, fallbackReason: qualityIssue, startedAt });
-      const totalDurationMs = Date.now() - startedAt;
-      const bestopenapiDurationMs = fallbackResult.bestopenapiDurationMs || Math.max(0, totalDurationMs - tencentDurationMs);
-
-      if (fallbackResult.success) {
-        logOcrSummary({
-          configuredProvider,
-          activeProvider: "bestopenapi",
-          tencentConfigured,
-          tencentDurationMs,
-          bestopenapiDurationMs,
-          fallbackUsed: true,
-          fallbackReason: qualityIssue,
-          totalDurationMs,
-          tencentTextLength,
-          hasOptions
-        });
-        return {
-          ...fallbackResult,
-          activeProvider: "bestopenapi",
-          fallbackUsed: true,
-          fallbackReason: qualityIssue,
-          durationMs: totalDurationMs,
-          tencentDurationMs,
-          bestopenapiDurationMs,
-          tencentTextLength,
-          hasOptions
-        };
-      }
-
-      console.info("[OCR Tencent] fallback failed, returning Tencent OCR text");
-      logOcrSummary({
-        configuredProvider,
-        activeProvider: "tencent",
-        tencentConfigured,
-        tencentDurationMs,
-        bestopenapiDurationMs,
-        fallbackUsed: true,
-        fallbackReason: `${qualityIssue}_fallback_failed`,
-        totalDurationMs,
-        tencentTextLength,
-        hasOptions
-      });
-      return {
-        success: true,
-        extractedText: normalizedText,
-        subjectGuess: guessSubject(normalizedText),
-        provider: "tencent",
-        activeProvider: "tencent",
-        model: tencentResult.model,
-        fallbackUsed: true,
-        fallbackReason: `${qualityIssue}_fallback_failed`,
-        durationMs: totalDurationMs,
-        tencentDurationMs,
-        bestopenapiDurationMs,
-        tencentTextLength,
-        hasOptions,
-        message: "腾讯云 OCR 已识别到部分文字，视觉模型兜底未成功，请检查识别结果后再诊断。"
-      };
-    }
-
     const totalDurationMs = Date.now() - startedAt;
     logOcrSummary({
       configuredProvider,
@@ -286,10 +226,12 @@ async function recognizeWithTencentFirst(
       tencentDurationMs,
       bestopenapiDurationMs: 0,
       fallbackUsed: false,
-      fallbackReason: `${qualityIssue}_fallback_disabled`,
+      fallbackReason: "",
       totalDurationMs,
-      tencentTextLength,
-      hasOptions
+      tencentTextLength: assessment.textLength,
+      hasOptions: assessment.hasOptions,
+      isGoodEnough: true,
+      quality: assessment.quality
     });
     return {
       success: true,
@@ -299,21 +241,93 @@ async function recognizeWithTencentFirst(
       activeProvider: "tencent",
       model: tencentResult.model,
       fallbackUsed: false,
-      fallbackReason: `${qualityIssue}_fallback_disabled`,
+      fallbackReason: "",
       durationMs: totalDurationMs,
       tencentDurationMs,
       bestopenapiDurationMs: 0,
-      tencentTextLength,
-      hasOptions
+      tencentTextLength: assessment.textLength,
+      hasOptions: assessment.hasOptions,
+      isGoodEnough: true,
+      quality: assessment.quality
     };
   }
 
-  const fallbackReason = tencentResult.errorType || "tencent_failed";
+  const fallbackReason = tencentResult.success ? assessment.reason : tencentResult.errorType || "tencent_failed";
   console.info("[OCR Tencent] fallbackReason:", fallbackReason);
+
   if (fallbackProvider === "bestopenapi") {
+    console.info("[OCR] calling vision fallback");
     const fallbackResult = await recognizeWithBestOpenApi(input, { fallbackUsed: true, fallbackReason, startedAt });
     const totalDurationMs = Date.now() - startedAt;
     const bestopenapiDurationMs = fallbackResult.bestopenapiDurationMs || Math.max(0, totalDurationMs - tencentDurationMs);
+
+    if (fallbackResult.success) {
+      logOcrSummary({
+        configuredProvider,
+        activeProvider: "bestopenapi",
+        tencentConfigured,
+        tencentDurationMs,
+        bestopenapiDurationMs,
+        fallbackUsed: true,
+        fallbackReason,
+        totalDurationMs,
+        tencentTextLength: assessment.textLength,
+        hasOptions: assessment.hasOptions,
+        isGoodEnough: false,
+        quality: assessment.quality
+      });
+      return {
+        ...fallbackResult,
+        activeProvider: "bestopenapi",
+        fallbackUsed: true,
+        fallbackReason,
+        durationMs: totalDurationMs,
+        tencentDurationMs,
+        bestopenapiDurationMs,
+        tencentTextLength: assessment.textLength,
+        hasOptions: assessment.hasOptions,
+        isGoodEnough: false,
+        quality: assessment.quality
+      };
+    }
+
+    if (tencentResult.success && rawTencentText.trim()) {
+      const normalizedText = normalizeExtractedText(rawTencentText);
+      console.info("[OCR Tencent] fallback failed, returning Tencent OCR text");
+      logOcrSummary({
+        configuredProvider,
+        activeProvider: "tencent",
+        tencentConfigured,
+        tencentDurationMs,
+        bestopenapiDurationMs,
+        fallbackUsed: true,
+        fallbackReason: `${fallbackReason}_fallback_failed`,
+        totalDurationMs,
+        tencentTextLength: assessment.textLength,
+        hasOptions: assessment.hasOptions,
+        isGoodEnough: false,
+        quality: assessment.quality
+      });
+      return {
+        success: true,
+        extractedText: normalizedText,
+        subjectGuess: guessSubject(normalizedText),
+        provider: "tencent",
+        activeProvider: "tencent",
+        model: tencentResult.model,
+        fallbackUsed: true,
+        fallbackReason: `${fallbackReason}_fallback_failed`,
+        durationMs: totalDurationMs,
+        tencentDurationMs,
+        bestopenapiDurationMs,
+        tencentTextLength: assessment.textLength,
+        hasOptions: assessment.hasOptions,
+        isGoodEnough: false,
+        quality: assessment.quality,
+        message: "腾讯云 OCR 已识别到部分文字，视觉模型兜底未成功，请检查识别结果后再诊断。"
+      };
+    }
+
     logOcrSummary({
       configuredProvider,
       activeProvider: fallbackResult.provider || "bestopenapi",
@@ -323,8 +337,10 @@ async function recognizeWithTencentFirst(
       fallbackUsed: true,
       fallbackReason,
       totalDurationMs,
-      tencentTextLength,
-      hasOptions
+      tencentTextLength: assessment.textLength,
+      hasOptions: assessment.hasOptions,
+      isGoodEnough: false,
+      quality: assessment.quality
     });
     return {
       ...fallbackResult,
@@ -334,8 +350,10 @@ async function recognizeWithTencentFirst(
       durationMs: totalDurationMs,
       tencentDurationMs,
       bestopenapiDurationMs,
-      tencentTextLength,
-      hasOptions
+      tencentTextLength: assessment.textLength,
+      hasOptions: assessment.hasOptions,
+      isGoodEnough: false,
+      quality: assessment.quality
     };
   }
 
@@ -349,25 +367,29 @@ async function recognizeWithTencentFirst(
     fallbackUsed: false,
     fallbackReason: `${fallbackReason}_fallback_disabled`,
     totalDurationMs,
-    tencentTextLength,
-    hasOptions
+    tencentTextLength: assessment.textLength,
+    hasOptions: assessment.hasOptions,
+    isGoodEnough: assessment.isGoodEnough,
+    quality: assessment.quality
   });
   return {
-    success: false,
-    extractedText: "",
-    subjectGuess: "unknown",
+    success: Boolean(tencentResult.success && rawTencentText.trim()),
+    extractedText: tencentResult.success ? normalizeExtractedText(rawTencentText) : "",
+    subjectGuess: tencentResult.success ? guessSubject(rawTencentText) : "unknown",
     provider: "tencent",
     activeProvider: "tencent",
     model: tencentResult.model,
     message: tencentResult.message || OCR_FAILURE_MESSAGE,
-    errorType: tencentResult.errorType || "unknown_error",
+    errorType: tencentResult.errorType || fallbackReason,
     fallbackUsed: false,
     fallbackReason: `${fallbackReason}_fallback_disabled`,
     durationMs: totalDurationMs,
     tencentDurationMs,
     bestopenapiDurationMs: 0,
-    tencentTextLength,
-    hasOptions
+    tencentTextLength: assessment.textLength,
+    hasOptions: assessment.hasOptions,
+    isGoodEnough: assessment.isGoodEnough,
+    quality: assessment.quality
   };
 }
 
@@ -396,7 +418,9 @@ async function recognizeWithBestOpenApi(
       fallbackUsed: options.fallbackUsed,
       fallbackReason: options.fallbackReason,
       durationMs: Date.now() - options.startedAt,
-      bestopenapiDurationMs: Date.now() - bestStartedAt
+      bestopenapiDurationMs: Date.now() - bestStartedAt,
+      quality: "poor",
+      isGoodEnough: false
     };
   }
 
@@ -452,7 +476,9 @@ async function recognizeWithBestOpenApi(
         fallbackUsed: options.fallbackUsed,
         fallbackReason: options.fallbackReason,
         durationMs: Date.now() - options.startedAt,
-        bestopenapiDurationMs
+        bestopenapiDurationMs,
+        quality: "poor",
+        isGoodEnough: false
       };
     }
 
@@ -473,7 +499,9 @@ async function recognizeWithBestOpenApi(
         fallbackUsed: options.fallbackUsed,
         fallbackReason: options.fallbackReason,
         durationMs: Date.now() - options.startedAt,
-        bestopenapiDurationMs
+        bestopenapiDurationMs,
+        quality: "poor",
+        isGoodEnough: false
       };
     }
 
@@ -488,7 +516,9 @@ async function recognizeWithBestOpenApi(
       fallbackUsed: options.fallbackUsed,
       fallbackReason: options.fallbackReason,
       durationMs: Date.now() - options.startedAt,
-      bestopenapiDurationMs
+      bestopenapiDurationMs,
+      quality: "good",
+      isGoodEnough: true
     };
   } catch (error) {
     const bestopenapiDurationMs = Date.now() - bestStartedAt;
@@ -509,32 +539,45 @@ async function recognizeWithBestOpenApi(
       fallbackUsed: options.fallbackUsed,
       fallbackReason: options.fallbackReason,
       durationMs: Date.now() - options.startedAt,
-      bestopenapiDurationMs
+      bestopenapiDurationMs,
+      quality: "poor",
+      isGoodEnough: false
     };
   }
 }
 
-function getTencentTextQualityIssue(rawText: string) {
-  const compactLength = getCompactTextLength(rawText);
-  const optionCount = countChoiceOptions(rawText);
-  const hasAllOptions = optionCount >= 4;
+function assessTencentOcrText(rawText: string) {
+  const text = rawText.trim();
+  const compactLength = getCompactTextLength(text);
+  const hasOptions = hasChoiceOptions(text);
+  const hasKeyword = /下列|已知|选择|反应|物质|受力|电场|化学|物理|题/.test(text);
+  const hasQuestionNumber = /(^|\s)(\d+[.．、]|[一二三四五六七八九十]+[、.．])/.test(text);
+  const hasFormula = /([A-Z][a-z]?\d*){2,}|CH3OH|CO2|H2|NaCl|=|\+|→|->/.test(text);
 
-  // 清晰印刷体选择题只要文本够长且 A/B/C/D 都在，就直接采用腾讯 OCR。
-  if (compactLength > 30 && hasAllOptions) return "";
-  if (compactLength === 0) return "empty_text";
-  if (compactLength < 30) return "too_short";
-  if (!/[\u4e00-\u9fa5A-Za-z0-9]/.test(rawText)) return "garbled";
-  if (getGarbledRatio(rawText.replace(/\s+/g, "")) > 0.35) return "garbled";
+  if (compactLength === 0) return { isGoodEnough: false, reason: "empty_text", quality: "poor" as OcrQuality, textLength: 0, hasOptions };
+  if (compactLength < 30) return { isGoodEnough: false, reason: "too_short", quality: "poor" as OcrQuality, textLength: compactLength, hasOptions };
+  if (!/[\u4e00-\u9fa5A-Za-z0-9]/.test(text) || getGarbledRatio(text.replace(/\s+/g, "")) > 0.35) {
+    return { isGoodEnough: false, reason: "garbled", quality: "poor" as OcrQuality, textLength: compactLength, hasOptions };
+  }
 
-  const looksChoice = looksLikeChoiceQuestion(rawText);
-  if (looksChoice && optionCount === 0) return "choice_options_missing";
-  if (looksChoice && optionCount > 0 && optionCount < 4) return "choice_options_incomplete";
+  if (hasOptions) return { isGoodEnough: true, reason: "", quality: "good" as OcrQuality, textLength: compactLength, hasOptions };
+  if (hasKeyword || hasQuestionNumber || hasFormula) {
+    return { isGoodEnough: true, reason: "", quality: "medium" as OcrQuality, textLength: compactLength, hasOptions };
+  }
 
-  return "";
+  if (looksLikeComplexImageQuestion(text) && compactLength < 80) {
+    return { isGoodEnough: false, reason: "complex_image_insufficient_text", quality: "poor" as OcrQuality, textLength: compactLength, hasOptions };
+  }
+
+  return { isGoodEnough: true, reason: "", quality: "medium" as OcrQuality, textLength: compactLength, hasOptions };
 }
 
 function getCompactTextLength(text: string) {
   return text.replace(/\s+/g, "").length;
+}
+
+function looksLikeComplexImageQuestion(text: string) {
+  return /如图|图中|电路图|装置|坐标|曲线|图像|示意图|实验装置|受力图/.test(text);
 }
 
 function looksLikeChoiceQuestion(text: string) {
@@ -542,7 +585,7 @@ function looksLikeChoiceQuestion(text: string) {
 }
 
 function hasChoiceOptions(text: string) {
-  return countChoiceOptions(text) >= 4;
+  return countChoiceOptions(text) > 0 || looksLikeChoiceQuestion(text);
 }
 
 function countChoiceOptions(text: string) {
@@ -563,21 +606,15 @@ function normalizeOptionLetters(text: string) {
 
 function getGarbledRatio(text: string) {
   if (!text) return 1;
-  const suspicious = text.match(/[�□■◆◇]{1}|[^\u4e00-\u9fa5A-Za-z0-9\s，。！？；：、,.!?;:()（）\[\]【】+\-*/=<>≤≥%℃·^_￥$&]/g) || [];
+  const suspicious = text.match(/[�□■◆◇]{1}|[^\u4e00-\u9fa5A-Za-z0-9\s，。！？；：、,.!?;:()（）\[\]【】+\-*/=<>≤≥%℃·^_￥$&→]/g) || [];
   return suspicious.length / text.length;
 }
 
 function buildBestOpenApiUrl(baseUrl: string) {
   const normalized = baseUrl.trim().replace(/\/+$/, "");
 
-  if (/\/chat\/completions(?:\?.*)?$/i.test(normalized) || /\/chat\/completions\b/i.test(normalized)) {
-    return normalized;
-  }
-
-  if (/\/v1$/i.test(normalized)) {
-    return `${normalized}/chat/completions`;
-  }
-
+  if (/\/chat\/completions(?:\?.*)?$/i.test(normalized) || /\/chat\/completions\b/i.test(normalized)) return normalized;
+  if (/\/v1$/i.test(normalized)) return `${normalized}/chat/completions`;
   return `${normalized}/v1/chat/completions`;
 }
 
@@ -590,7 +627,6 @@ function classifyUpstreamError(status: number, responseText: string) {
   if (/model not found|invalid model|model.*not exist|model.*does not exist|no such model|unknown model|模型不存在|模型名/.test(text)) return { message: OCR_MODEL_MESSAGE, errorType: "model_not_found" };
   if (status === 404 || /not found|route|path|endpoint|cannot post|invalid url|404/.test(text)) return { message: OCR_BASE_URL_MESSAGE, errorType: "invalid_base_url" };
   if (status === 400 && /model|模型/.test(text)) return { message: OCR_MODEL_MESSAGE, errorType: "model_not_found" };
-
   return { message: OCR_FAILURE_MESSAGE, errorType: "upstream_status_error" };
 }
 
@@ -649,7 +685,6 @@ function guessSubject(text: string): SubjectGuess {
   const subjectLine = text.match(/科目判断[:：]\s*(物理|化学|不确定|未知|unknown)/i)?.[1];
   if (subjectLine === "物理") return "physics";
   if (subjectLine === "化学") return "chemistry";
-
   if (/电场|磁场|受力|速度|加速度|动量|电路|牛顿|机械能|电势|洛伦兹力/.test(text)) return "physics";
   if (/化学|反应|离子|电极|氧化|还原|平衡|溶液|方程式|实验现象|mol|浓度/.test(text)) return "chemistry";
   return "unknown";
@@ -673,12 +708,15 @@ function logOcrSummary(input: {
   totalDurationMs: number;
   tencentTextLength: number;
   hasOptions: boolean;
+  isGoodEnough: boolean;
+  quality: OcrQuality;
 }) {
   console.info(`[OCR] OCR_PROVIDER=${input.configuredProvider || "not configured"}`);
   console.info(`[OCR] activeProvider=${input.activeProvider}`);
   console.info(`[OCR] tencentConfigured=${input.tencentConfigured ? "true" : "false"}`);
   console.info(`[OCR] tencentDurationMs=${input.tencentDurationMs}`);
   console.info(`[OCR] tencentTextLength=${input.tencentTextLength}`);
+  console.info(`[OCR] isGoodEnough=${input.isGoodEnough ? "true" : "false"}`);
   console.info(`[OCR] hasOptions=${input.hasOptions ? "true" : "false"}`);
   console.info(`[OCR] fallbackUsed=${input.fallbackUsed ? "true" : "false"}`);
   console.info(`[OCR] fallbackReason=${input.fallbackReason || "none"}`);
