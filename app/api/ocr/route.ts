@@ -9,6 +9,7 @@ const SUPPORTED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"])
 const OCR_FAILURE_MESSAGE = "图片识别失败，请重新上传清晰图片，或手动输入题目文字。";
 
 export async function POST(request: Request) {
+  const requestStartedAt = Date.now();
   console.info("[OCR] request received");
 
   const session = getAuthSessionFromRequest(request);
@@ -34,9 +35,14 @@ export async function POST(request: Request) {
       );
     }
 
+    const configuredProvider = process.env.OCR_PROVIDER || "not configured";
+    const tencentConfigured = Boolean(process.env.TENCENT_SECRET_ID && process.env.TENCENT_SECRET_KEY);
+
     console.info("[OCR] image mime type:", file.type || "unknown");
     console.info("[OCR] image size bytes:", file.size);
-    console.info("[OCR] provider:", process.env.OCR_PROVIDER || "not configured");
+    console.info("[OCR] OCR_PROVIDER:", configuredProvider);
+    console.info("[OCR] activeProvider:", configuredProvider.toLowerCase() === "tencent" ? "tencent" : configuredProvider.toLowerCase() === "bestopenapi" ? "bestopenapi" : "none");
+    console.info("[OCR] tencentConfigured:", tencentConfigured ? "true" : "false");
     console.info("[OCR] fallback provider:", process.env.OCR_FALLBACK_PROVIDER || "not configured");
     console.info("[OCR] model:", process.env.BESTOPENAPI_VISION_MODEL || "not configured");
     console.info("[OCR] authorized phone:", maskPhone(session.phone));
@@ -62,6 +68,13 @@ export async function POST(request: Request) {
     console.info("[OCR] base64 data url length:", imageDataUrl.length);
 
     const result = await recognizeQuestionImage({ imageDataUrl, mimeType: file.type, imageByteSize: file.size });
+    const totalDurationMs = Date.now() - requestStartedAt;
+
+    console.info("[OCR] tencentDurationMs:", result.tencentDurationMs || 0);
+    console.info("[OCR] bestopenapiDurationMs:", result.bestopenapiDurationMs || 0);
+    console.info("[OCR] fallbackUsed:", result.fallbackUsed ? "true" : "false");
+    console.info("[OCR] fallbackReason:", result.fallbackReason || "none");
+    console.info("[OCR] totalDurationMs:", totalDurationMs);
 
     if (!result.success) {
       console.info("[OCR] final failed:", result.errorType || result.message || "unknown");
@@ -75,7 +88,8 @@ export async function POST(request: Request) {
           provider: result.provider,
           model: result.model,
           fallbackUsed: result.fallbackUsed || false,
-          durationMs: result.durationMs
+          fallbackReason: result.fallbackReason || "",
+          durationMs: result.durationMs || totalDurationMs
         },
         { status: 400 }
       );
@@ -83,8 +97,6 @@ export async function POST(request: Request) {
 
     console.info("[OCR] final success");
     console.info("[OCR] final provider:", result.provider || "unknown");
-    console.info("[OCR] fallback used:", result.fallbackUsed ? "yes" : "no");
-    console.info("[OCR] duration ms:", result.durationMs || 0);
 
     return NextResponse.json({
       success: true,
@@ -93,7 +105,8 @@ export async function POST(request: Request) {
       provider: result.provider,
       model: result.model,
       fallbackUsed: result.fallbackUsed || false,
-      durationMs: result.durationMs || 0
+      fallbackReason: result.fallbackReason || "",
+      durationMs: result.durationMs || totalDurationMs
     });
   } catch (error) {
     console.error("[OCR] final failed:", error instanceof Error ? error.message : String(error));
