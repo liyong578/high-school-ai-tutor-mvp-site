@@ -165,7 +165,7 @@ function buildTencentHeaders(input: {
   const secretDate = hmacSha256(`TC3${input.secretKey}`, date);
   const secretService = hmacSha256(secretDate, TENCENT_OCR_SERVICE);
   const secretSigning = hmacSha256(secretService, "tc3_request");
-  const signature = hmacSha256(secretSigning, stringToSign, "hex");
+  const signature = hmacSha256Hex(secretSigning, stringToSign);
   const authorization = `${algorithm} Credential=${input.secretId}/${credentialScope}, SignedHeaders=content-type;host;x-tc-action, Signature=${signature}`;
 
   return {
@@ -187,9 +187,12 @@ function sha256(text: string) {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
-function hmacSha256(key: string | Buffer, text: string, encoding?: "hex") {
-  const hmac = createHmac("sha256", key).update(text, "utf8");
-  return encoding === "hex" ? hmac.digest("hex") : hmac.digest();
+function hmacSha256(key: string | Buffer, text: string) {
+  return createHmac("sha256", key).update(text, "utf8").digest();
+}
+
+function hmacSha256Hex(key: string | Buffer, text: string) {
+  return createHmac("sha256", key).update(text, "utf8").digest("hex");
 }
 
 function classifyTencentHttpError(status: number) {
