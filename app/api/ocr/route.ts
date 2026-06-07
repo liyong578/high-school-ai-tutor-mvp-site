@@ -35,16 +35,19 @@ export async function POST(request: Request) {
       );
     }
 
-    const configuredProvider = process.env.OCR_PROVIDER || "not configured";
-    const tencentConfigured = Boolean(process.env.TENCENT_SECRET_ID && process.env.TENCENT_SECRET_KEY);
+    const configuredProvider = (process.env.OCR_PROVIDER || "not configured").trim();
+    const normalizedProvider = configuredProvider.toLowerCase();
+    const activeProvider = normalizedProvider === "tencent" ? "tencent" : normalizedProvider === "bestopenapi" ? "bestopenapi" : "none";
+    const tencentConfigured = Boolean(process.env.TENCENT_SECRET_ID?.trim() && process.env.TENCENT_SECRET_KEY?.trim());
 
     console.info("[OCR] image mime type:", file.type || "unknown");
     console.info("[OCR] image size bytes:", file.size);
-    console.info("[OCR] OCR_PROVIDER:", configuredProvider);
-    console.info("[OCR] activeProvider:", configuredProvider.toLowerCase() === "tencent" ? "tencent" : configuredProvider.toLowerCase() === "bestopenapi" ? "bestopenapi" : "none");
-    console.info("[OCR] tencentConfigured:", tencentConfigured ? "true" : "false");
-    console.info("[OCR] fallback provider:", process.env.OCR_FALLBACK_PROVIDER || "not configured");
-    console.info("[OCR] model:", process.env.BESTOPENAPI_VISION_MODEL || "not configured");
+    console.info(`[OCR] OCR_PROVIDER=${normalizedProvider}`);
+    console.info(`[OCR] activeProvider=${activeProvider}`);
+    console.info(`[OCR] tencentConfigured=${tencentConfigured ? "true" : "false"}`);
+    console.info("[OCR] TENCENT_OCR_REGION:", process.env.TENCENT_OCR_REGION || "ap-guangzhou");
+    console.info("[OCR] OCR_FALLBACK_PROVIDER:", process.env.OCR_FALLBACK_PROVIDER || "not configured");
+    console.info("[OCR] BESTOPENAPI_VISION_MODEL:", process.env.BESTOPENAPI_VISION_MODEL || "not configured");
     console.info("[OCR] authorized phone:", maskPhone(session.phone));
 
     if (!SUPPORTED_IMAGE_TYPES.has(file.type)) {
@@ -70,11 +73,13 @@ export async function POST(request: Request) {
     const result = await recognizeQuestionImage({ imageDataUrl, mimeType: file.type, imageByteSize: file.size });
     const totalDurationMs = Date.now() - requestStartedAt;
 
-    console.info("[OCR] tencentDurationMs:", result.tencentDurationMs || 0);
-    console.info("[OCR] bestopenapiDurationMs:", result.bestopenapiDurationMs || 0);
-    console.info("[OCR] fallbackUsed:", result.fallbackUsed ? "true" : "false");
-    console.info("[OCR] fallbackReason:", result.fallbackReason || "none");
-    console.info("[OCR] totalDurationMs:", totalDurationMs);
+    console.info(`[OCR] tencentDurationMs=${result.tencentDurationMs || 0}`);
+    console.info(`[OCR] tencentTextLength=${result.tencentTextLength || 0}`);
+    console.info(`[OCR] hasOptions=${result.hasOptions ? "true" : "false"}`);
+    console.info(`[OCR] bestopenapiDurationMs=${result.bestopenapiDurationMs || 0}`);
+    console.info(`[OCR] fallbackUsed=${result.fallbackUsed ? "true" : "false"}`);
+    console.info(`[OCR] fallbackReason=${result.fallbackReason || "none"}`);
+    console.info(`[OCR] totalDurationMs=${totalDurationMs}`);
 
     if (!result.success) {
       console.info("[OCR] final failed:", result.errorType || result.message || "unknown");
@@ -89,7 +94,9 @@ export async function POST(request: Request) {
           model: result.model,
           fallbackUsed: result.fallbackUsed || false,
           fallbackReason: result.fallbackReason || "",
-          durationMs: result.durationMs || totalDurationMs
+          durationMs: result.durationMs || totalDurationMs,
+          tencentTextLength: result.tencentTextLength || 0,
+          hasOptions: result.hasOptions || false
         },
         { status: 400 }
       );
@@ -106,7 +113,9 @@ export async function POST(request: Request) {
       model: result.model,
       fallbackUsed: result.fallbackUsed || false,
       fallbackReason: result.fallbackReason || "",
-      durationMs: result.durationMs || totalDurationMs
+      durationMs: result.durationMs || totalDurationMs,
+      tencentTextLength: result.tencentTextLength || 0,
+      hasOptions: result.hasOptions || false
     });
   } catch (error) {
     console.error("[OCR] final failed:", error instanceof Error ? error.message : String(error));
