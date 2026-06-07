@@ -11,16 +11,16 @@ const chapters = {
 };
 
 const OCR_WAIT_MESSAGES = [
-  "陪练老师正在读题干…",
-  "正在辨认公式、选项和图示…",
-  "正在把图片整理成可修改文字…",
-  "马上好了，请稍等一下…"
+  "正在整理题目内容，请稍等……",
+  "正在核对题干、选项和公式……",
+  "正在把图片内容整理成可修改文字……",
+  "马上好了，请稍等一下……"
 ];
-const OCR_RETRYING_MESSAGE = "AI识题服务连接波动，系统正在自动重试。";
-const OCR_SLOW_MESSAGE = "这张图有点费眼睛，可以继续等，也可以先手动输入题目文字。";
-const OCR_FINAL_NETWORK_MESSAGE = "自动识题暂时不稳定，你可以手动输入题干、选项和公式，仍可继续生成诊断报告。";
-const OCR_FINAL_GENERIC_MESSAGE = "图片识别失败，请重新上传清晰图片，或手动输入题目文字。";
-const OCR_TIMEOUT_MESSAGE = "图片识别响应较慢，请稍后重试或手动输入题目文字。";
+const OCR_RETRYING_MESSAGE = "正在整理题目内容，请稍等……";
+const OCR_SLOW_MESSAGE = "如果等待较久，也可以先手动输入题干、选项和公式。";
+const OCR_FINAL_NETWORK_MESSAGE = "题目内容未能完整提取，你可以手动输入题干、选项和公式。";
+const OCR_FINAL_GENERIC_MESSAGE = "题目内容未能完整提取，你可以手动输入题干、选项和公式。";
+const OCR_TIMEOUT_MESSAGE = "题目内容未能完整提取，你可以手动输入题干、选项和公式。";
 const DIAGNOSIS_RETRYING_MESSAGE = "AI服务连接波动，正在自动重试一次……";
 
 type Subject = "physics" | "chemistry";
@@ -116,7 +116,7 @@ function AnalysisContent() {
   const ocrStepIndex = Math.min(3, Math.floor(ocrElapsedSeconds / 5));
   const ocrWaitMessage =
     ocrMode === "vision"
-      ? "正在用视觉模型补充识别，适合图形题或 OCR 不完整的情况…"
+      ? "正在继续整理题目内容，请稍等……"
       : ocrElapsedSeconds >= 20
         ? OCR_SLOW_MESSAGE
         : ocrElapsedSeconds >= 8
@@ -185,12 +185,12 @@ function AnalysisContent() {
         }
         setOcrSuccess(true);
         setCanUseVisionSupplement(data.provider === "tencent" && !data.fallbackUsed);
-        setOcrMessage(getOcrSuccessMessage(data));
+        setOcrMessage(getOcrSuccessMessage());
         return;
       }
 
       setCanUseVisionSupplement(false);
-      setOcrMessage(getOcrFailureMessage(data));
+      setOcrMessage(getOcrFailureMessage());
     } catch {
       setCanUseVisionSupplement(false);
       setOcrMessage(OCR_FINAL_NETWORK_MESSAGE);
@@ -272,11 +272,11 @@ function AnalysisContent() {
           </div>
 
           <button className="lh-outline-button" disabled={!imageFile || ocrLoading} onClick={() => handleRecognizeImage("auto")} type="button">
-            {ocrLoading && ocrMode === "auto" ? "正在识别题目图片…" : "尝试自动识题"}
+            {ocrLoading && ocrMode === "auto" ? "正在整理题目内容…" : "尝试自动识题"}
           </button>
           {canUseVisionSupplement && !ocrLoading ? (
             <button className="lh-outline-button" disabled={!imageFile} onClick={() => handleRecognizeImage("vision")} type="button">
-              识别不完整？用视觉模型补充识别
+              内容不完整？补充识别
             </button>
           ) : null}
           {ocrLoading ? <OcrWaitingCard message={ocrWaitMessage} stepIndex={ocrStepIndex} /> : null}
@@ -304,7 +304,7 @@ function AnalysisContent() {
         <aside className="lh-card lh-preview-card">
           <div className="lh-section-head">
             <h2>题目预览</h2>
-            <p>{ocrSuccess ? "识别成功" : imageFile ? "等待识别或手动输入" : "还未上传图片"}</p>
+            <p>{ocrSuccess ? "请核对题目文字" : imageFile ? "等待整理或手动输入" : "还未上传图片"}</p>
           </div>
           {imagePreview ? (
             <div className={`image-preview-wrap${ocrLoading ? " scanning" : ""}`}>
@@ -325,14 +325,14 @@ function AnalysisContent() {
 }
 
 function OcrWaitingCard({ message, stepIndex }: { message: string; stepIndex: number }) {
-  const steps = ["读题干", "识别公式", "整理文字"];
+  const steps = ["读题干", "核对公式", "整理文字"];
 
   return (
     <div className="ocr-wait-card">
       <div className="ocr-wait-head">
         <span className="ocr-pulse" />
         <div>
-          <strong>正在识别题目图片，通常需要 5-20 秒……</strong>
+          <strong>正在整理题目内容，请稍等……</strong>
           <p>{message}</p>
         </div>
       </div>
@@ -343,32 +343,12 @@ function OcrWaitingCard({ message, stepIndex }: { message: string; stepIndex: nu
   );
 }
 
-function getOcrSuccessMessage(data: OcrResponse) {
-  const seconds = typeof data.durationMs === "number" && data.durationMs > 0 ? `（${Math.round(data.durationMs / 1000)} 秒）` : "";
-
-  if (data.provider === "tencent" && !data.fallbackUsed && data.quality === "medium") {
-    return `快速OCR识别完成${seconds}，请检查公式和选项是否完整。`;
-  }
-
-  if (data.provider === "tencent" && !data.fallbackUsed) {
-    return `快速OCR识别成功${seconds}，请检查题目文字是否完整。`;
-  }
-
-  if (data.fallbackUsed) {
-    return `OCR识别不完整，已使用视觉模型补充识别${seconds}，请检查识别结果后再开始错题诊断。`;
-  }
-
-  if (data.provider === "bestopenapi") {
-    return `视觉模型识别成功${seconds}，请检查识别结果，确认无误后再开始错题诊断。`;
-  }
-
-  return `识别成功${seconds}，请检查识别结果，确认无误后再开始错题诊断。`;
+function getOcrSuccessMessage() {
+  return "请检查题干、选项和公式是否完整，确认后再开始诊断。";
 }
 
-function getOcrFailureMessage(data: { errorType?: string; message?: string }) {
-  if (data.errorType === "network_fetch_failed") return OCR_FINAL_NETWORK_MESSAGE;
-  if (data.errorType === "timeout_error") return OCR_TIMEOUT_MESSAGE;
-  return data.message || OCR_FINAL_GENERIC_MESSAGE;
+function getOcrFailureMessage() {
+  return OCR_FINAL_GENERIC_MESSAGE;
 }
 
 async function compressImageIfNeeded(file: File) {
