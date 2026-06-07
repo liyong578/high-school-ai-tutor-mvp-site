@@ -27,6 +27,7 @@ export type PracticeQuestion = {
   title: "基础巩固题" | "同难度变式题" | "易错陷阱题" | string;
   purpose: string;
   question: string;
+  difficulty?: string;
   expectedAnswer: string;
   solution: string;
   hintLevel1: string;
