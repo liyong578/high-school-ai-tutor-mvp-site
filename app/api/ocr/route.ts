@@ -23,9 +23,12 @@ export async function POST(request: Request) {
   try {
     const formData = await request.formData();
     const file = formData.get("image");
+    const recognitionMode = String(formData.get("recognitionMode") || "auto");
+    const forceVision = recognitionMode === "vision";
     const hasImage = file instanceof File;
 
     console.info("[OCR] image received:", hasImage ? "yes" : "no");
+    console.info("[OCR] recognitionMode:", recognitionMode);
 
     if (!hasImage) {
       console.info("[OCR] final failed: no image file received");
@@ -35,9 +38,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const configuredProvider = (process.env.OCR_PROVIDER || "not configured").trim();
+    const configuredProvider = (process.env.OCR_PROVIDER || "tencent").trim();
     const normalizedProvider = configuredProvider.toLowerCase();
-    const activeProvider = normalizedProvider === "tencent" ? "tencent" : normalizedProvider === "bestopenapi" ? "bestopenapi" : "none";
+    const activeProvider = forceVision ? "bestopenapi" : normalizedProvider === "tencent" ? "tencent" : normalizedProvider === "bestopenapi" ? "bestopenapi" : "none";
     const tencentConfigured = Boolean(process.env.TENCENT_SECRET_ID?.trim() && process.env.TENCENT_SECRET_KEY?.trim());
 
     console.info("[OCR] image mime type:", file.type || "unknown");
@@ -70,11 +73,15 @@ export async function POST(request: Request) {
     const imageDataUrl = `data:${file.type};base64,${bytes.toString("base64")}`;
     console.info("[OCR] base64 data url length:", imageDataUrl.length);
 
-    const result = await recognizeQuestionImage({ imageDataUrl, mimeType: file.type, imageByteSize: file.size });
+    const result = await recognizeQuestionImage(
+      { imageDataUrl, mimeType: file.type, imageByteSize: file.size },
+      { forceVision }
+    );
     const totalDurationMs = Date.now() - requestStartedAt;
 
     console.info(`[OCR] tencentDurationMs=${result.tencentDurationMs || 0}`);
     console.info(`[OCR] tencentTextLength=${result.tencentTextLength || 0}`);
+    console.info(`[OCR] isGoodEnough=${result.isGoodEnough ? "true" : "false"}`);
     console.info(`[OCR] hasOptions=${result.hasOptions ? "true" : "false"}`);
     console.info(`[OCR] bestopenapiDurationMs=${result.bestopenapiDurationMs || 0}`);
     console.info(`[OCR] fallbackUsed=${result.fallbackUsed ? "true" : "false"}`);
@@ -96,7 +103,9 @@ export async function POST(request: Request) {
           fallbackReason: result.fallbackReason || "",
           durationMs: result.durationMs || totalDurationMs,
           tencentTextLength: result.tencentTextLength || 0,
-          hasOptions: result.hasOptions || false
+          hasOptions: result.hasOptions || false,
+          isGoodEnough: result.isGoodEnough || false,
+          quality: result.quality || "poor"
         },
         { status: 400 }
       );
@@ -115,7 +124,9 @@ export async function POST(request: Request) {
       fallbackReason: result.fallbackReason || "",
       durationMs: result.durationMs || totalDurationMs,
       tencentTextLength: result.tencentTextLength || 0,
-      hasOptions: result.hasOptions || false
+      hasOptions: result.hasOptions || false,
+      isGoodEnough: result.isGoodEnough || false,
+      quality: result.quality || "good"
     });
   } catch (error) {
     console.error("[OCR] final failed:", error instanceof Error ? error.message : String(error));
