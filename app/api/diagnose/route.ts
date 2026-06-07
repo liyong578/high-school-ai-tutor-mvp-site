@@ -3,6 +3,7 @@ import { assertCanUseDiagnosis, recordSuccessfulDiagnosis } from "@/lib/auth/acc
 import { getAuthSessionFromRequest } from "@/lib/auth/session";
 import { runDiagnosis } from "@/lib/agents/orchestrator";
 import { FetchWithRetryError } from "@/lib/utils/fetchWithRetry";
+import type { Grade } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -27,16 +28,18 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
+    const grade = normalizeGrade(body.grade);
     const modelStartedAt = Date.now();
     const report = await runDiagnosis({
       subject: body.subject,
+      grade,
       chapter: body.chapter,
       question: body.question,
       studentAnswer: body.studentAnswer,
       stuckPoint: body.stuckPoint
     });
     const diagnoseModelCallMs = Date.now() - modelStartedAt;
-    const lightweightReport = { ...report, practiceQuestions: [] };
+    const lightweightReport = { ...report, grade: report.grade || grade, practiceQuestions: [] };
 
     await recordSuccessfulDiagnosis(session, {
       subject: body.subject,
@@ -45,6 +48,7 @@ export async function POST(request: Request) {
     });
 
     const diagnoseTotalMs = Date.now() - startedAt;
+    console.info("[Diagnose API] grade:", grade);
     console.info("[Diagnose API] diagnoseModelCallMs:", diagnoseModelCallMs);
     console.info("[Diagnose API] diagnoseTotalMs:", diagnoseTotalMs);
     console.info("[Diagnose API] outputLength:", JSON.stringify(lightweightReport).length);
@@ -66,6 +70,10 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+}
+
+function normalizeGrade(value: unknown): Grade {
+  return value === "高一" || value === "高三" ? value : "高二";
 }
 
 function classifyDiagnoseError(error: unknown) {
