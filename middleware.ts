@@ -66,6 +66,7 @@ export const config = {
     "/report/:path*",
     "/api/ocr/:path*",
     "/api/diagnose/:path*",
-    "/api/practice/check/:path*"
+    "/api/practice/check/:path*",
+    "/api/practice/generate/:path*"
   ]
 };
