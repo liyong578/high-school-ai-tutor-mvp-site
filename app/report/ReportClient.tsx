@@ -141,7 +141,7 @@ export default function ReportClient() {
         body: JSON.stringify({
           originalQuestion,
           practiceQuestion: item.question,
-          expectedAnswer: item.expectedAnswer,
+          expectedAnswer: item.expectedAnswer || item.answer || "",
           studentAnswer: state.studentAnswer,
           studentReasoning: state.studentReasoning,
           subject: currentReport.topicCard.subject,
@@ -163,9 +163,7 @@ export default function ReportClient() {
           data.nextHint ? `下一步提示：${data.nextHint}` : "",
           data.stillHasMistakeTag?.length ? `仍需注意：${data.stillHasMistakeTag.join("、")}` : "",
           data.shouldReviewConcept ? "建议回看概念讲解卡后再试一次。" : ""
-        ]
-          .filter(Boolean)
-          .join("\n")
+        ].filter(Boolean).join("\n")
       });
     } catch (error) {
       updatePracticeState(item.id, {
@@ -247,13 +245,15 @@ export default function ReportClient() {
 
           <section className="lh-card lh-practice-card">
             <div className="lh-section-head compact">
-              <h2>接下来练一练</h2>
-              <p>这道题暴露出你的薄弱点。你可以生成 3 道同类训练题，检查自己是否真正掌握。</p>
+              <h2>同类题训练 / 三道陪练题</h2>
+              <p>先尝试，再看提示，最后看完整解析。</p>
             </div>
 
             {practiceQuestions.length === 0 ? (
-              <div className="lh-compact-text">
-                <p>先把上面的错因和解题路径看懂，再开始针对练习，效果更好。</p>
+              <div className="lh-practice-empty-state">
+                <div className="lh-compact-text">
+                  <p>这道题暴露出你的薄弱点。点击下面按钮，系统会生成 3 道同类训练题，帮你检查自己是否真正掌握。</p>
+                </div>
                 <button className="lh-primary-button" disabled={practiceLoading} onClick={handleGeneratePractice} type="button">
                   {practiceLoading ? "正在生成针对练习..." : "开始针对练习"}
                 </button>
@@ -349,7 +349,7 @@ function PracticeQuestionCard({ item, state, updateState, onSubmit }: {
           <strong>{item.title || "同类训练题"}</strong>
           <p>{item.purpose || "巩固本题核心考点。"}</p>
         </div>
-        <span className="lh-level-pill">{item.level === "basic" ? "基础" : item.level === "similar" ? "中等" : "陷阱"}</span>
+        <span className="lh-level-pill">{item.difficulty || (item.level === "basic" ? "基础" : item.level === "similar" ? "中等" : "陷阱")}</span>
       </div>
       <p className="lh-question-text">{item.question}</p>
       <div className="lh-practice-input-grid">
@@ -374,7 +374,7 @@ function PracticeQuestionCard({ item, state, updateState, onSubmit }: {
       {state.showSolution ? (
         <div className="lh-solution-box">
           <p><strong>参考答案：</strong>{item.expectedAnswer || item.answer || "暂无参考答案。"}</p>
-          <p><strong>完整解析：</strong>{item.solution || item.answer || "暂无完整解析。"}</p>
+          <p><strong>完整解析：</strong>{item.solution || item.explanation || "暂无完整解析。"}</p>
           <p><strong>易错点：</strong>{item.commonTrap || "注意不要重复原错因。"}</p>
         </div>
       ) : null}
