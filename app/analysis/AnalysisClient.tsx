@@ -4,11 +4,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
 import HeroCard from "@/components/HeroCard";
+import type { Grade } from "@/lib/types";
 
 const chapters = {
   physics: ["不确定", "力与运动", "能量动量", "电场", "磁场", "电路", "实验"],
   chemistry: ["不确定", "化学反应原理", "化学平衡", "电化学", "离子反应", "氧化还原", "实验"]
 };
+
+const grades: Grade[] = ["高一", "高二", "高三"];
 
 const OCR_WAIT_MESSAGES = [
   "正在整理题目内容，请稍等……",
@@ -20,7 +23,6 @@ const OCR_RETRYING_MESSAGE = "正在整理题目内容，请稍等……";
 const OCR_SLOW_MESSAGE = "如果等待较久，也可以先手动输入题干、选项和公式。";
 const OCR_FINAL_NETWORK_MESSAGE = "题目内容未能完整提取，你可以手动输入题干、选项和公式。";
 const OCR_FINAL_GENERIC_MESSAGE = "题目内容未能完整提取，你可以手动输入题干、选项和公式。";
-const OCR_TIMEOUT_MESSAGE = "题目内容未能完整提取，你可以手动输入题干、选项和公式。";
 const DIAGNOSIS_RETRYING_MESSAGE = "AI服务连接波动，正在自动重试一次……";
 
 type Subject = "physics" | "chemistry";
@@ -53,6 +55,7 @@ function AnalysisContent() {
   const searchParams = useSearchParams();
   const initialSubject = searchParams.get("subject") === "chemistry" ? "chemistry" : "physics";
   const [subject, setSubject] = useState<Subject>(initialSubject);
+  const [grade, setGrade] = useState<Grade>("高二");
   const [chapter, setChapter] = useState("不确定");
   const [question, setQuestion] = useState("");
   const [studentAnswer, setStudentAnswer] = useState("");
@@ -214,7 +217,7 @@ function AnalysisContent() {
       const response = await fetch("/api/diagnose", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject, chapter, question, studentAnswer, stuckPoint })
+        body: JSON.stringify({ subject, grade, chapter, question, studentAnswer, stuckPoint })
       });
       const data = await response.json();
 
@@ -223,7 +226,7 @@ function AnalysisContent() {
       }
 
       sessionStorage.setItem("latestQuestionText", question);
-      sessionStorage.setItem("latestStudyReport", JSON.stringify(data.report));
+      sessionStorage.setItem("latestStudyReport", JSON.stringify({ ...data.report, grade: data.report?.grade || grade }));
       router.push("/report");
     } catch (err) {
       setError(err instanceof Error ? err.message : "错题诊断失败，请稍后重试。");
@@ -260,6 +263,25 @@ function AnalysisContent() {
               <select className="select" id="chapter" value={chapter} onChange={(event) => setChapter(event.target.value)}>
                 {chapters[subject].map((item) => <option key={item}>{item}</option>)}
               </select>
+            </div>
+          </div>
+
+          <div className="lh-grade-selector" aria-label="当前年级">
+            <div>
+              <strong>当前年级</strong>
+              <p>系统会参考所选年级调整讲解深度和训练难度。</p>
+            </div>
+            <div className="lh-grade-options">
+              {grades.map((item) => (
+                <button
+                  className={item === grade ? "active" : ""}
+                  key={item}
+                  onClick={() => setGrade(item)}
+                  type="button"
+                >
+                  {item}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -314,6 +336,7 @@ function AnalysisContent() {
             <div className="lh-empty-preview">上传后这里会显示题目缩略图</div>
           )}
           <div className="lh-tags">
+            <span>{grade}</span>
             <span>{subjectName}</span>
             {tips.map((tip) => <span key={tip}>{tip}</span>)}
           </div>
