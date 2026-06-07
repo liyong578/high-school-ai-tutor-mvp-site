@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { verifyAccessCode } from "@/lib/auth/accessStore";
-import { buildAuthCookie, createAuthToken } from "@/lib/auth/session";
+import { buildAuthCookie, buildLegacyAuthCookieRemoval, createAuthToken } from "@/lib/auth/session";
 
 export const runtime = "nodejs";
 
@@ -17,6 +17,7 @@ export async function POST(request: Request) {
     });
 
     if (!result.success) {
+      console.info("[Auth] verify-code failed");
       return NextResponse.json(
         { success: false, message: result.message || "体验码验证失败。" },
         { status: 400 }
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
     }
 
     if (!("session" in result) || !result.session) {
+      console.info("[Auth] verify-code failed: missing session after success");
       return NextResponse.json(
         { success: false, message: "授权会话创建失败" },
         { status: 500 }
@@ -36,7 +38,6 @@ export async function POST(request: Request) {
       success: true,
       message: "验证通过，正在进入练会物化。",
       user: {
-        phone: session.phone,
         studentName: session.studentName,
         grade: session.grade,
         organizationName: session.organizationName
@@ -45,6 +46,9 @@ export async function POST(request: Request) {
     });
 
     response.headers.append("Set-Cookie", buildAuthCookie(token));
+    response.headers.append("Set-Cookie", buildLegacyAuthCookieRemoval());
+    console.info("[Auth] verify-code success");
+    console.info("[Auth] cookie set success");
     return response;
   } catch (error) {
     console.error("[Auth] verify code failed:", error);
