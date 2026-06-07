@@ -10,6 +10,16 @@
 - 影响范围
 - 相关 commit
 
+## 2026-06 诊断报告与同类题训练拆分
+
+变更类型：性能优化 / 产品流程优化
+
+变更内容：将错题诊断报告和三道同类题训练拆成两个阶段。`/api/diagnose` 只生成诊断报告、选择题答案、错因分析、概念讲解、解题路径和家长摘要，不再同步生成 `practiceQuestions`，并记录 `diagnoseModelCallMs`、`diagnoseTotalMs`、`outputLength`、`practiceQuestionsGenerated=false`。新增 `/api/practice/generate`，用户在报告页点击“开始针对练习”后，才按需生成基础巩固题、同难度变式题、易错陷阱题。前端使用 sessionStorage 缓存同一份报告的三道题，避免重复生成。
+
+影响范围：主诊断速度、报告页同类题模块、练习题生成 API。保留图片识题、选择题答案、错因诊断报告、家长摘要、模型评测页、健康检查页和 Mock fallback。
+
+相关 commit：defer practice generation after diagnosis report
+
 ## 2026-06 AI API 网络稳定性优化
 
 变更类型：稳定性 / 运维诊断
@@ -100,7 +110,7 @@
 
 变更类型：体验优化
 
-变更内容：隐藏技术压缩文案，新增“陪练正在读题”的分阶段等待体验，前端压缩更积极，OCR 请求更紧凑。
+变更内容：隐藏技术压缩文案，新增分阶段等待体验，前端压缩更积极，OCR 请求更紧凑。
 
 影响范围：输入页和 image-to-text provider。
 
