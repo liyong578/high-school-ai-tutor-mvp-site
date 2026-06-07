@@ -1,0 +1,174 @@
+import { mockReport } from "@/lib/mockReport";
+import { normalizePracticeQuestions } from "@/lib/model/reportPrompt";
+import type { PracticeQuestion, Subject } from "@/lib/types";
+import { FetchWithRetryError, fetchWithRetry } from "@/lib/utils/fetchWithRetry";
+
+type GeneratePracticeInput = {
+  originalQuestion: string;
+  subject: Subject;
+  chapter?: string;
+  knowledgePoint?: string;
+  difficulty?: string;
+  mistakeTags: string[];
+  mistakeReason?: string;
+  correctAnswer?: string;
+  reportSummary?: string;
+};
+
+type GeneratePracticeResult = {
+  questions: PracticeQuestion[];
+  model: string;
+  modelCallMs: number;
+};
+
+export async function generatePracticeQuestions(input: GeneratePracticeInput): Promise<GeneratePracticeResult> {
+  const startedAt = Date.now();
+  const provider = (process.env.AI_PROVIDER || "mock").toLowerCase();
+
+  if (provider === "mock") {
+    return {
+      questions: mockReport(input.subject, input.chapter || "不确定").practiceQuestions,
+      model: "mock",
+      modelCallMs: Date.now() - startedAt
+    };
+  }
+
+  return generateWithBestOpenApi(input, startedAt);
+}
+
+async function generateWithBestOpenApi(input: GeneratePracticeInput, startedAt: number): Promise<GeneratePracticeResult> {
+  const apiKey = process.env.BESTOPENAPI_API_KEY;
+  const baseUrl = process.env.BESTOPENAPI_BASE_URL;
+  const model = process.env.PRACTICE_MODEL || process.env.BESTOPENAPI_MODEL || "deepseek-v3.2";
+
+  if (!apiKey) throw new Error("缺少 BESTOPENAPI_API_KEY。请在 Vercel 环境变量中配置。");
+  if (!baseUrl) throw new Error("缺少 BESTOPENAPI_BASE_URL。请在 Vercel 环境变量中配置。");
+
+  const requestUrl = buildChatCompletionsUrl(baseUrl);
+  const response = await fetchWithRetry(requestUrl, {
+    method: "POST",
+    timeoutMs: 30000,
+    retries: 2,
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: buildPracticeSystemPrompt() },
+        { role: "user", content: buildPracticeUserPrompt(input) }
+      ]
+    }),
+    onAttemptStart: (log) => {
+      console.info(`[Practice Generate API] attempt ${log.attempt}/${log.maxAttempts} start`);
+      console.info("[Practice Generate API] request url:", log.finalUrl);
+      console.info("[Practice Generate API] model:", model);
+    },
+    onAttempt: (log) => {
+      console.info(`[Practice Generate API] attempt ${log.attempt}/${log.maxAttempts} result`);
+      console.info("[Practice Generate API] durationMs:", log.durationMs);
+      console.info("[Practice Generate API] status:", log.status || "none");
+      console.info("[Practice Generate API] errorType:", log.errorType || "none");
+      console.info("[Practice Generate API] willRetry:", log.willRetry ? "yes" : "no");
+    }
+  });
+
+  const responseText = await response.text();
+  if (!response.ok) {
+    throw new Error(`同类题生成失败：${response.status} ${responseText.slice(0, 200)}`);
+  }
+
+  const content = extractAssistantContent(responseText);
+  const rawQuestions = parseQuestionsFromText(content);
+  return {
+    questions: normalizePracticeQuestions(rawQuestions, input.mistakeTags).slice(0, 3),
+    model,
+    modelCallMs: Date.now() - startedAt
+  };
+}
+
+function buildPracticeSystemPrompt() {
+  return [
+    "你是高二物理化学错题陪练的同类题出题老师。",
+    "只生成 3 道针对练习题，不要重新生成诊断报告。",
+    "题目必须围绕原题考点和错因，不能只是把原题换几个字。",
+    "解析要简洁清楚，避免过长。",
+    "只输出严格 JSON，不要 Markdown。"
+  ].join("\n");
+}
+
+function buildPracticeUserPrompt(input: GeneratePracticeInput) {
+  return JSON.stringify(
+    {
+      originalQuestion: input.originalQuestion,
+      subject: input.subject === "physics" ? "物理" : "化学",
+      chapter: input.chapter || "不确定",
+      knowledgePoint: input.knowledgePoint || "不确定",
+      difficulty: input.difficulty || "中等",
+      mistakeTags: input.mistakeTags,
+      mistakeReason: input.mistakeReason || "未提供",
+      correctAnswer: input.correctAnswer || "未提供",
+      reportSummary: input.reportSummary || "未提供",
+      requirements: [
+        "生成 3 道题：基础巩固题、同难度变式题、易错陷阱题。",
+        "基础巩固题比原题略低，确认核心概念。",
+        "同难度变式题与原题考点一致，但条件、问法、数字或情境要变化。",
+        "易错陷阱题针对原错因设置陷阱。",
+        "每道题 explanation 控制在 2-4 句，hint 控制在 1 句。"
+      ],
+      outputShape: {
+        practiceQuestions: [
+          { id: "basic-1", title: "基础巩固题", purpose: "训练目的", question: "题目", difficulty: "基础", answer: "答案", explanation: "简洁解析", hint: "提示" },
+          { id: "similar-1", title: "同难度变式题", purpose: "训练目的", question: "题目", difficulty: "中等", answer: "答案", explanation: "简洁解析", hint: "提示" },
+          { id: "trap-1", title: "易错陷阱题", purpose: "训练目的", question: "题目", difficulty: "中等或较难", answer: "答案", explanation: "简洁解析", hint: "提示" }
+        ]
+      }
+    },
+    null,
+    2
+  );
+}
+
+function parseQuestionsFromText(text: string): unknown[] {
+  const jsonText = extractJsonObject(text);
+  if (!jsonText) throw new Error("同类题生成结果不是有效 JSON。");
+  const parsed = JSON.parse(jsonText) as { practiceQuestions?: unknown[] } | unknown[];
+  return Array.isArray(parsed) ? parsed : Array.isArray(parsed.practiceQuestions) ? parsed.practiceQuestions : [];
+}
+
+function extractAssistantContent(responseText: string) {
+  try {
+    const data = JSON.parse(responseText) as { choices?: Array<{ message?: { content?: string }; text?: string }> };
+    return data.choices?.[0]?.message?.content || data.choices?.[0]?.text || responseText;
+  } catch {
+    return responseText;
+  }
+}
+
+function extractJsonObject(text: string) {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)?.[1];
+  const candidate = fenced || text;
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start >= 0 && end > start) return candidate.slice(start, end + 1);
+  const arrayStart = candidate.indexOf("[");
+  const arrayEnd = candidate.lastIndexOf("]");
+  if (arrayStart >= 0 && arrayEnd > arrayStart) return candidate.slice(arrayStart, arrayEnd + 1);
+  return null;
+}
+
+function buildChatCompletionsUrl(baseUrl: string) {
+  const cleanBaseUrl = baseUrl.trim().replace(/\/+$/, "");
+  if (/\/chat\/completions(?:\?.*)?$/i.test(cleanBaseUrl) || /\/chat\/completions\b/i.test(cleanBaseUrl)) return cleanBaseUrl;
+  if (/\/v1$/i.test(cleanBaseUrl)) return `${cleanBaseUrl}/chat/completions`;
+  return `${cleanBaseUrl}/v1/chat/completions`;
+}
+
+export function classifyPracticeGenerateError(error: unknown) {
+  if (error instanceof FetchWithRetryError) {
+    if (error.errorType === "network_fetch_failed") return "同类题生成服务连接波动，请稍后再试。";
+    if (error.errorType === "timeout_error") return "同类题生成响应较慢，请稍后再试。";
+  }
+  return error instanceof Error ? error.message : "同类题生成失败，请稍后再试。";
+}
