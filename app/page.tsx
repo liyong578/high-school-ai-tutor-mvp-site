@@ -22,7 +22,7 @@ export default function HomePage() {
       <div className="lh-dashboard-grid">
         <HeroCard />
 
-        <section className="lh-card lh-upload-home-card">
+        <section className="lh-card lh-upload-home-card" id="diagnosis-upload-area">
           <div className="lh-section-head">
             <h2>上传错题，AI帮你诊断</h2>
             <p>支持 JPG / PNG / WEBP，建议上传清晰题目截图</p>
