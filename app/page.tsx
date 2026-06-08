@@ -1,6 +1,7 @@
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import HeroCard from "@/components/HeroCard";
+import HomeDiagnosisCard from "@/components/HomeDiagnosisCard";
 import ToolboxCard from "@/components/ToolboxCard";
 
 const reportStats = [
@@ -21,19 +22,7 @@ export default function HomePage() {
     <AppShell title="练会物化">
       <div className="lh-dashboard-grid">
         <HeroCard />
-
-        <section className="lh-card lh-upload-home-card" id="diagnosis-upload-area">
-          <div className="lh-section-head">
-            <h2>上传错题，AI帮你诊断</h2>
-            <p>支持 JPG / PNG / WEBP，建议上传清晰题目截图</p>
-          </div>
-          <div className="lh-upload-zone">
-            <span className="lh-upload-icon">图</span>
-            <strong>上传错题图片</strong>
-            <p>识别后会先变成可修改文字，再开始诊断。</p>
-            <Link className="lh-primary-button" href="/analysis?subject=physics">开始诊断</Link>
-          </div>
-        </section>
+        <HomeDiagnosisCard />
 
         <section className="lh-card lh-report-preview-card">
           <div className="lh-section-head">
