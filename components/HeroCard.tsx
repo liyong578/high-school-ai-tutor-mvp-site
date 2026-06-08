@@ -1,8 +1,11 @@
 "use client";
 
-import Link from "next/link";
-
 export default function HeroCard() {
+  function scrollToUploadArea() {
+    const target = document.getElementById("diagnosis-upload-area");
+    target?.scrollIntoView({ behavior: "smooth" });
+  }
+
   return (
     <section className="lh-hero-card">
       <div className="lh-hero-copy">
@@ -14,7 +17,7 @@ export default function HeroCard() {
           <span>个性化练习：针对薄弱点强化</span>
           <span>学情追踪：持续进步看得见</span>
         </div>
-        <Link className="lh-primary-button" href="/analysis?subject=physics">开始诊断</Link>
+        <button className="lh-primary-button" onClick={scrollToUploadArea} type="button">开始诊断</button>
       </div>
       <div className="lh-hero-visual" aria-hidden="true">
         <div className="lh-float-card one" />
