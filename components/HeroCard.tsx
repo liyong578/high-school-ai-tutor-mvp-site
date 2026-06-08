@@ -2,7 +2,7 @@
 
 export default function HeroCard() {
   function scrollToUploadArea() {
-    const target = document.getElementById("diagnosis-upload-area");
+    const target = document.getElementById("diagnosis-upload-area") || document.querySelector(".lh-upload-card, .lh-upload-home-card");
     target?.scrollIntoView({ behavior: "smooth" });
   }
 
