@@ -119,7 +119,7 @@ function AccessForm() {
             <h1 style={{ fontSize: "22px", lineHeight: 1.16, margin: 0 }}>进入练会物化内测</h1>
           </div>
         </div>
-        <p className="access-subtitle">请填写学生信息和体验码。验证通过后即可上传错题、识别图片并生成诊断报告。</p>
+        <p className="access-subtitle">请填写学生信息和体验码。</p>
 
         <form
           className="access-form"
