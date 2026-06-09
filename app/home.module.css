@@ -1,0 +1,51 @@
+.homeLayout {
+  align-items: start;
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) minmax(330px, 360px);
+  margin: 0 auto;
+  max-width: 1160px;
+}
+
+.mainStack,
+.sideStack {
+  align-content: start;
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.heroSlot,
+.uploadSlot,
+.reportSlot,
+.practiceSlot,
+.parentSlot,
+.toolboxSlot {
+  min-width: 0;
+}
+
+@media (min-width: 1440px) {
+  .homeLayout {
+    max-width: 1200px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .homeLayout {
+    display: flex;
+    flex-direction: column;
+    max-width: none;
+  }
+
+  .mainStack,
+  .sideStack {
+    display: contents;
+  }
+
+  .heroSlot { order: 1; }
+  .uploadSlot { order: 2; }
+  .reportSlot { order: 3; }
+  .practiceSlot { order: 4; }
+  .parentSlot { order: 5; }
+  .toolboxSlot { order: 6; }
+}
