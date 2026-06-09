@@ -51,14 +51,54 @@
 
 .reportSlot :global(.lh-section-head),
 .mistakeSlot :global(.lh-section-head),
-.parentSlot :global(.lh-section-head) {
+.parentSlot :global(.lh-section-head),
+.practiceSlot :global(.lh-section-head),
+.toolboxSlot :global(.lh-section-head) {
+  background: linear-gradient(135deg, rgba(224, 242, 254, 0.72) 0%, rgba(236, 253, 245, 0.68) 100%);
+  border: 1px solid rgba(191, 219, 254, 0.72);
+  border-radius: 8px;
   margin-bottom: 14px;
+  padding: 10px 12px 10px 14px;
+  position: relative;
+}
+
+.reportSlot :global(.lh-section-head)::before,
+.mistakeSlot :global(.lh-section-head)::before,
+.parentSlot :global(.lh-section-head)::before,
+.practiceSlot :global(.lh-section-head)::before,
+.toolboxSlot :global(.lh-section-head)::before {
+  background: linear-gradient(180deg, #10b981 0%, #2563eb 100%);
+  border-radius: 999px;
+  content: "";
+  height: 24px;
+  left: -1px;
+  position: absolute;
+  top: 12px;
+  width: 5px;
 }
 
 .reportSlot :global(.lh-section-head h2),
 .mistakeSlot :global(.lh-section-head h2),
-.parentSlot :global(.lh-section-head h2) {
-  font-size: 20px;
+.parentSlot :global(.lh-section-head h2),
+.practiceSlot :global(.lh-section-head h2),
+.toolboxSlot :global(.lh-section-head h2) {
+  background: linear-gradient(90deg, #047857 0%, #0f766e 40%, #1d4ed8 100%);
+  background-clip: text;
+  color: transparent;
+  font-size: 21px;
+  font-weight: 950;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  margin-bottom: 6px;
+  WebkitBackgroundClip: text;
+}
+
+.reportSlot :global(.lh-section-head p),
+.mistakeSlot :global(.lh-section-head p),
+.parentSlot :global(.lh-section-head p),
+.practiceSlot :global(.lh-section-head p),
+.toolboxSlot :global(.lh-section-head p) {
+  line-height: 1.5;
 }
 
 .reportSlot :global(.lh-stat-grid) {
@@ -104,19 +144,6 @@
 
 .practiceSlot {
   padding: 18px 22px;
-}
-
-.practiceSlot :global(.lh-section-head) {
-  margin-bottom: 12px;
-}
-
-.practiceSlot :global(.lh-section-head h2) {
-  font-size: 22px;
-  margin-bottom: 4px;
-}
-
-.practiceSlot :global(.lh-section-head p) {
-  line-height: 1.45;
 }
 
 .practiceSlot :global(.lh-practice-preview-list) {
