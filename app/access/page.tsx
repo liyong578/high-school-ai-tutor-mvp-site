@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import type { CSSProperties } from "react";
 import { Suspense, useState } from "react";
 
 const grades = ["高一", "高二", "高三", "初三", "其他"];
 
-const fieldStyle = {
+const fieldStyle: CSSProperties = {
   alignItems: "center",
   color: "#1e293b",
   display: "grid",
@@ -16,7 +17,7 @@ const fieldStyle = {
   width: "100%"
 };
 
-const inputStyle = {
+const inputStyle: CSSProperties = {
   background: "#ffffff",
   border: "1px solid #cfe0f5",
   borderRadius: "7px",
