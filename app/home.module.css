@@ -38,6 +38,7 @@
 }
 
 .reportSlot,
+.mistakeSlot,
 .practiceSlot,
 .parentSlot {
   grid-column: 1 / -1;
