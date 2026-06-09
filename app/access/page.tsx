@@ -12,8 +12,8 @@ const fieldStyle: CSSProperties = {
   display: "grid",
   fontSize: "13px",
   fontWeight: 900,
-  gap: "10px",
-  gridTemplateColumns: "74px minmax(0, 1fr)",
+  gap: "5px",
+  gridTemplateColumns: "68px minmax(0, 320px)",
   width: "100%"
 };
 
@@ -22,6 +22,7 @@ const inputStyle: CSSProperties = {
   border: "1px solid #cfe0f5",
   borderRadius: "7px",
   color: "#0f172a",
+  maxWidth: "320px",
   minHeight: "32px",
   outline: "none",
   padding: "0 9px",
@@ -126,21 +127,21 @@ function AccessForm() {
           style={{ display: "grid", gap: "8px", marginTop: "10px" }}
         >
           <label style={fieldStyle}>
-            手机号
+            手机号：
             <input inputMode="numeric" maxLength={11} onChange={(event) => setPhone(event.target.value)} placeholder="请输入 11 位手机号" style={inputStyle} value={phone} />
           </label>
           <label style={fieldStyle}>
-            学生姓名
+            学生姓名：
             <input onChange={(event) => setStudentName(event.target.value)} placeholder="例如：小明" style={inputStyle} value={studentName} />
           </label>
           <label style={fieldStyle}>
-            年级
+            年级：
             <select onChange={(event) => setGrade(event.target.value)} style={inputStyle} value={grade}>
               {grades.map((item) => <option key={item}>{item}</option>)}
             </select>
           </label>
           <label style={fieldStyle}>
-            体验码
+            体验码：
             <input onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="请输入体验码" style={inputStyle} value={code} />
           </label>
 
