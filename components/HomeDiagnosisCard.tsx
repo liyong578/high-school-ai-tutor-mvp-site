@@ -15,12 +15,6 @@ type OcrResponse = {
 
 const grades: Grade[] = ["高一", "高二", "高三"];
 
-const submitButtonStyle = {
-  background: "linear-gradient(135deg, #10B981, #059669)",
-  borderColor: "#059669",
-  boxShadow: "0 14px 30px rgba(16, 185, 129, 0.28)"
-};
-
 export default function HomeDiagnosisCard() {
   const router = useRouter();
   const [subject, setSubject] = useState<Subject>("physics");
@@ -86,11 +80,6 @@ export default function HomeDiagnosisCard() {
     setError("");
 
     if (!question.trim()) {
-      if (imageFile) {
-        await handleRecognizeImage();
-        return;
-      }
-
       setError("请先上传识别图片，或粘贴/输入题目内容。");
       return;
     }
@@ -159,8 +148,8 @@ export default function HomeDiagnosisCard() {
         <input accept="image/jpeg,image/png,image/webp" id="homeQuestionImage" onChange={handleImageChange} style={{ display: "none" }} type="file" />
       </div>
 
-      <button className="lh-primary-button" disabled={ocrLoading || diagnosisLoading} style={submitButtonStyle} type="submit">
-        {ocrLoading ? "正在整理题目内容……" : diagnosisLoading ? "正在生成错题诊断报告……" : "提交诊断"}
+      <button className="lh-outline-button" disabled={!imageFile || ocrLoading} onClick={handleRecognizeImage} type="button">
+        {ocrLoading ? "正在整理题目内容……" : "尝试自动识题"}
       </button>
 
       <div className="field">
@@ -198,6 +187,10 @@ export default function HomeDiagnosisCard() {
 
       {message ? <p className="lh-success-note">{message}</p> : null}
       {error ? <p className="mistake">{error}</p> : null}
+
+      <button className="lh-primary-button" disabled={diagnosisLoading} type="submit">
+        {diagnosisLoading ? "正在生成错题诊断报告……" : "开始诊断"}
+      </button>
     </form>
   );
 }
