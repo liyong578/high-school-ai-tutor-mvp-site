@@ -52,6 +52,15 @@ export default function HomePage() {
             </div>
           </section>
 
+          <section className={`lh-card lh-parent-card ${styles.parentSlot}`}>
+            <div className="lh-section-head">
+              <h2>家长摘要</h2>
+              <p>家长也能看懂的学习反馈</p>
+            </div>
+            <p>孩子本次主要卡在【受力分析】和【概念理解】，建议先完成 3 道同类题训练，再回看本题解析。</p>
+            <Link className="lh-outline-button" href="/report">查看完整学情报告</Link>
+          </section>
+
           <section className={`lh-card lh-practice-preview-card ${styles.practiceSlot}`}>
             <div className="lh-section-head">
               <h2>针对练习</h2>
@@ -80,15 +89,6 @@ export default function HomePage() {
           <div className={styles.uploadSlot}>
             <HomeDiagnosisCard />
           </div>
-
-          <section className={`lh-card lh-parent-card ${styles.parentSlot}`}>
-            <div className="lh-section-head">
-              <h2>家长摘要</h2>
-              <p>家长也能看懂的学习反馈</p>
-            </div>
-            <p>孩子本次主要卡在【受力分析】和【概念理解】，建议先完成 3 道同类题训练，再回看本题解析。</p>
-            <Link className="lh-outline-button" href="/report">查看完整学情报告</Link>
-          </section>
         </aside>
       </div>
     </AppShell>
