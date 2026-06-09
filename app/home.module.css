@@ -96,6 +96,48 @@
   padding: 0 14px;
 }
 
+.practiceSlot {
+  padding: 18px 22px;
+}
+
+.practiceSlot :global(.lh-section-head) {
+  margin-bottom: 12px;
+}
+
+.practiceSlot :global(.lh-section-head h2) {
+  font-size: 22px;
+  margin-bottom: 4px;
+}
+
+.practiceSlot :global(.lh-section-head p) {
+  line-height: 1.45;
+}
+
+.practiceSlot :global(.lh-practice-preview-list) {
+  gap: 8px;
+}
+
+.practiceSlot :global(.lh-practice-row) {
+  gap: 10px;
+  grid-template-columns: 34px 1fr auto;
+  padding: 10px 12px;
+}
+
+.practiceSlot :global(.lh-row-icon) {
+  height: 34px;
+  width: 34px;
+}
+
+.practiceSlot :global(.lh-practice-row p) {
+  line-height: 1.45;
+  margin: 4px 0 0;
+}
+
+.practiceSlot :global(.lh-level-pill) {
+  font-size: 12px;
+  padding: 6px 9px;
+}
+
 @media (min-width: 1500px) {
   .homeLayout {
     grid-template-columns: minmax(0, 760px) 360px;
