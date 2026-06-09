@@ -108,15 +108,15 @@ function AccessForm() {
                 background: "linear-gradient(90deg, #047857 0%, #0f766e 42%, #1d4ed8 100%)",
                 backgroundClip: "text",
                 color: "transparent",
-                fontSize: "24px",
+                fontSize: "28px",
                 fontWeight: 950,
                 letterSpacing: "0.06em",
-                lineHeight: 1.2,
-                margin: "0 0 8px",
+                lineHeight: 1.18,
+                margin: "0 0 7px",
                 WebkitBackgroundClip: "text"
               }}
             >练会 AI 错因陪练系统</p>
-            <h1 style={{ fontSize: "26px", lineHeight: 1.18, margin: 0 }}>进入练会物化内测</h1>
+            <h1 style={{ fontSize: "22px", lineHeight: 1.16, margin: 0 }}>进入练会物化内测</h1>
           </div>
         </div>
         <p className="access-subtitle">请填写学生信息和体验码。验证通过后即可上传错题、识别图片并生成诊断报告。</p>
