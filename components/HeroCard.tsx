@@ -13,24 +13,30 @@ export default function HeroCard() {
           className="lh-kicker"
           style={{
             alignItems: "center",
-            color: "#0b2454",
+            background: "linear-gradient(90deg, #047857 0%, #10B981 48%, #2563EB 100%)",
+            backgroundClip: "text",
+            WebkitBackgroundClip: "text",
+            color: "transparent",
             display: "inline-flex",
-            fontSize: "22px",
+            fontSize: "26px",
             fontWeight: 950,
-            gap: "8px",
-            lineHeight: 1.25,
-            marginBottom: "10px"
+            gap: "10px",
+            letterSpacing: "0.2px",
+            lineHeight: 1.22,
+            marginBottom: "12px",
+            textShadow: "0 10px 28px rgba(16, 185, 129, 0.16)"
           }}
         >
           <span
             aria-hidden="true"
             style={{
-              background: "linear-gradient(180deg, #2563EB 0%, #10B981 100%)",
+              background: "linear-gradient(180deg, #10B981 0%, #34D399 52%, #2563EB 100%)",
               borderRadius: "999px",
+              boxShadow: "0 8px 18px rgba(16, 185, 129, 0.28)",
               display: "inline-block",
               flex: "0 0 auto",
-              height: "24px",
-              width: "8px"
+              height: "30px",
+              width: "9px"
             }}
           />
           练会物化 · AI错因陪练系统
