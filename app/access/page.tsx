@@ -56,7 +56,6 @@ function AccessForm() {
     <main className="access-page">
       <section className="access-card">
         <div className="access-brand">
-          <span className="access-logo">练</span>
           <div>
             <p>练会 AI 错因陪练系统</p>
             <h1>进入练会物化内测</h1>
