@@ -37,6 +37,7 @@
   width: 100%;
 }
 
+.reportSlot,
 .practiceSlot,
 .parentSlot {
   grid-column: 1 / -1;
