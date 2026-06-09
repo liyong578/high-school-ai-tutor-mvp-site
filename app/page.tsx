@@ -27,39 +27,45 @@ export default function HomePage() {
             <HeroCard />
           </div>
 
-          <section className={`lh-card lh-report-preview-card ${styles.reportSlot}`}>
-            <div className="lh-section-head">
-              <h2>错因诊断报告</h2>
-              <p>先理解错在哪里，再进入针对练习</p>
-            </div>
-            <div className="lh-stat-grid">
-              {reportStats.map((item) => (
-                <div className="lh-stat-card" key={item.label}>
-                  <span>{item.icon}</span>
-                  <small>{item.label}</small>
-                  <strong>{item.value}</strong>
-                </div>
-              ))}
-            </div>
-            <div className="lh-mistake-preview">
-              <h3>你为什么会错</h3>
+          <div className={styles.summaryRow}>
+            <section className={`lh-card lh-report-preview-card ${styles.reportSlot}`}>
+              <div className="lh-section-head">
+                <h2>错因诊断报告</h2>
+                <p>先理解错在哪里，再进入针对练习</p>
+              </div>
+              <div className="lh-stat-grid">
+                {reportStats.map((item) => (
+                  <div className="lh-stat-card" key={item.label}>
+                    <span>{item.icon}</span>
+                    <small>{item.label}</small>
+                    <strong>{item.value}</strong>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className={`lh-card ${styles.mistakeSlot}`}>
+              <div className="lh-section-head">
+                <h2>你为什么会错</h2>
+                <p>定位真正错因，而不是只给答案</p>
+              </div>
               <div className="lh-tags">
                 <span>概念混淆</span>
                 <span>受力分析漏力</span>
                 <span>条件判断遗漏</span>
               </div>
-              <p>系统会结合你的答案和卡住点，定位真正的错因，而不是只给最终答案。</p>
-            </div>
-          </section>
+              <p className={styles.summaryText}>系统会结合你的答案和卡住点，找出本题真正需要补上的地方。</p>
+            </section>
 
-          <section className={`lh-card lh-parent-card ${styles.parentSlot}`}>
-            <div className="lh-section-head">
-              <h2>家长摘要</h2>
-              <p>家长也能看懂的学习反馈</p>
-            </div>
-            <p>孩子本次主要卡在【受力分析】和【概念理解】，建议先完成 3 道同类题训练，再回看本题解析。</p>
-            <Link className="lh-outline-button" href="/report">查看完整学情报告</Link>
-          </section>
+            <section className={`lh-card lh-parent-card ${styles.parentSlot}`}>
+              <div className="lh-section-head">
+                <h2>家长摘要</h2>
+                <p>家长也能看懂的学习反馈</p>
+              </div>
+              <p>孩子本次主要卡在【受力分析】和【概念理解】，建议先完成 3 道同类题训练。</p>
+              <Link className="lh-outline-button" href="/report">查看完整学情报告</Link>
+            </section>
+          </div>
 
           <section className={`lh-card lh-practice-preview-card ${styles.practiceSlot}`}>
             <div className="lh-section-head">
