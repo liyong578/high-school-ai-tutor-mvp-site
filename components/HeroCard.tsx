@@ -35,7 +35,7 @@ export default function HeroCard() {
           />
           练会物化 · AI错因陪练系统
         </p>
-        <h2>
+        <h2 style={{ fontSize: "28px", lineHeight: 1.28 }}>
           不是搜答案，
           <br />
           而是陪你把错题真正练会
