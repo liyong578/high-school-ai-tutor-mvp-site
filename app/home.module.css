@@ -33,6 +33,7 @@
   min-width: 0;
 }
 
+.practiceSlot,
 .parentSlot {
   grid-column: 1 / -1;
 }
