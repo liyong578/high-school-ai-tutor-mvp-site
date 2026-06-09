@@ -17,6 +17,8 @@ type PhoneQuotaRow = {
   max_uses: number;
 };
 
+type AdminAction = "lookup" | "set" | "setCodeDefault";
+
 export async function POST(request: Request) {
   const adminPassword = process.env.ADMIN_PASSWORD || process.env.MODEL_TEST_PASSWORD;
 
@@ -34,25 +36,44 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: "管理员密码不正确。" }, { status: 401 });
     }
 
-    const action = body.action === "set" ? "set" : "lookup";
+    const action = normalizeAction(body.action);
     const code = normalizeCode(String(body.code || ""));
     const phone = normalizePhone(String(body.phone || ""));
     const maxUses = Number(body.maxUses);
+    const defaultPerPhoneLimit = Number(body.defaultPerPhoneLimit);
     const note = typeof body.note === "string" ? body.note.trim() : "";
 
     if (!code) {
       return NextResponse.json({ success: false, message: "请填写体验码。" }, { status: 400 });
     }
 
-    if (!/^1\d{10}$/.test(phone)) {
-      return NextResponse.json({ success: false, message: "请填写正确的 11 位手机号。" }, { status: 400 });
-    }
-
     const supabase = createSupabaseServiceClient();
-    const record = await getExperienceCode(supabase, code);
+    let record = await getExperienceCode(supabase, code);
 
     if (!record) {
       return NextResponse.json({ success: false, message: "体验码不存在。" }, { status: 404 });
+    }
+
+    if (action === "setCodeDefault") {
+      if (!Number.isInteger(defaultPerPhoneLimit) || defaultPerPhoneLimit < 0 || defaultPerPhoneLimit > 999) {
+        return NextResponse.json({ success: false, message: "默认单人次数请输入 0-999 之间的整数。" }, { status: 400 });
+      }
+
+      const { error } = await supabase
+        .from("experience_codes")
+        .update({ per_phone_limit: defaultPerPhoneLimit })
+        .eq("code", code);
+
+      if (error) {
+        return NextResponse.json({ success: false, message: `默认单人次数保存失败：${error.message}` }, { status: 500 });
+      }
+
+      record = await getExperienceCode(supabase, code);
+      return NextResponse.json({ success: true, result: buildCodeResult(record) });
+    }
+
+    if (!/^1\d{10}$/.test(phone)) {
+      return NextResponse.json({ success: false, message: "请填写正确的 11 位手机号。" }, { status: 400 });
     }
 
     if (action === "set") {
@@ -110,17 +131,26 @@ async function buildQuotaResult(supabase: ReturnType<typeof createSupabaseServic
   const phoneRemainingUses = Math.max(0, effectivePhoneLimit - phoneUsedCount);
 
   return {
-    code,
+    ...buildCodeResult(record),
     phone,
+    phoneOverrideLimit: overrideLimit,
+    effectivePhoneLimit,
+    phoneUsedCount,
+    phoneRemainingUses
+  };
+}
+
+function buildCodeResult(record: ExperienceCodeRow | null) {
+  if (!record) return null;
+  const codeRemainingUses = Math.max(0, Number(record.max_uses || 0) - Number(record.used_count || 0));
+
+  return {
+    code: record.code,
     organizationName: record.organization_name || "练会内测",
     codeMaxUses: record.max_uses,
     codeUsedCount: record.used_count,
     codeRemainingUses,
     defaultPerPhoneLimit: record.per_phone_limit,
-    phoneOverrideLimit: overrideLimit,
-    effectivePhoneLimit,
-    phoneUsedCount,
-    phoneRemainingUses,
     expiresAt: record.expires_at,
     isActive: record.is_active
   };
@@ -162,6 +192,12 @@ function normalizePhone(phone: string) {
 
 function normalizeCode(code: string) {
   return code.trim().toUpperCase();
+}
+
+function normalizeAction(action: unknown): AdminAction {
+  if (action === "set") return "set";
+  if (action === "setCodeDefault") return "setCodeDefault";
+  return "lookup";
 }
 
 function isMissingQuotaTable(message: string) {
