@@ -3,6 +3,7 @@ import AppShell from "@/components/AppShell";
 import HeroCard from "@/components/HeroCard";
 import HomeDiagnosisCard from "@/components/HomeDiagnosisCard";
 import ToolboxCard from "@/components/ToolboxCard";
+import styles from "./home.module.css";
 
 const reportStats = [
   { label: "科目", value: "物理 / 化学", icon: "科" },
@@ -20,64 +21,75 @@ const practiceItems = [
 export default function HomePage() {
   return (
     <AppShell title="练会物化">
-      <div className="lh-dashboard-grid">
-        <HeroCard />
-        <HomeDiagnosisCard />
+      <div className={styles.homeLayout}>
+        <div className={styles.mainStack}>
+          <div className={styles.heroSlot}>
+            <HeroCard />
+          </div>
 
-        <section className="lh-card lh-report-preview-card">
-          <div className="lh-section-head">
-            <h2>错因诊断报告</h2>
-            <p>先理解错在哪里，再进入针对练习</p>
-          </div>
-          <div className="lh-stat-grid">
-            {reportStats.map((item) => (
-              <div className="lh-stat-card" key={item.label}>
-                <span>{item.icon}</span>
-                <small>{item.label}</small>
-                <strong>{item.value}</strong>
-              </div>
-            ))}
-          </div>
-          <div className="lh-mistake-preview">
-            <h3>你为什么会错</h3>
-            <div className="lh-tags">
-              <span>概念混淆</span>
-              <span>受力分析漏力</span>
-              <span>条件判断遗漏</span>
+          <section className={`lh-card lh-report-preview-card ${styles.reportSlot}`}>
+            <div className="lh-section-head">
+              <h2>错因诊断报告</h2>
+              <p>先理解错在哪里，再进入针对练习</p>
             </div>
-            <p>系统会结合你的答案和卡住点，定位真正的错因，而不是只给最终答案。</p>
-          </div>
-        </section>
-
-        <section className="lh-card lh-practice-preview-card">
-          <div className="lh-section-head">
-            <h2>针对练习</h2>
-            <p>为你推荐 3 道相似题，巩固薄弱点</p>
-          </div>
-          <div className="lh-practice-preview-list">
-            {practiceItems.map((item) => (
-              <div className="lh-practice-row" key={item.title}>
-                <span className="lh-row-icon">练</span>
-                <div>
-                  <strong>{item.title}</strong>
-                  <p>{item.desc}</p>
+            <div className="lh-stat-grid">
+              {reportStats.map((item) => (
+                <div className="lh-stat-card" key={item.label}>
+                  <span>{item.icon}</span>
+                  <small>{item.label}</small>
+                  <strong>{item.value}</strong>
                 </div>
-                <span className="lh-level-pill">{item.tag}</span>
+              ))}
+            </div>
+            <div className="lh-mistake-preview">
+              <h3>你为什么会错</h3>
+              <div className="lh-tags">
+                <span>概念混淆</span>
+                <span>受力分析漏力</span>
+                <span>条件判断遗漏</span>
               </div>
-            ))}
-          </div>
-        </section>
+              <p>系统会结合你的答案和卡住点，定位真正的错因，而不是只给最终答案。</p>
+            </div>
+          </section>
 
-        <section className="lh-card lh-parent-card">
-          <div className="lh-section-head">
-            <h2>家长摘要</h2>
-            <p>家长也能看懂的学习反馈</p>
-          </div>
-          <p>孩子本次主要卡在【受力分析】和【概念理解】，建议先完成 3 道同类题训练，再回看本题解析。</p>
-          <Link className="lh-outline-button" href="/report">查看完整学情报告</Link>
-        </section>
+          <section className={`lh-card lh-practice-preview-card ${styles.practiceSlot}`}>
+            <div className="lh-section-head">
+              <h2>针对练习</h2>
+              <p>为你推荐 3 道相似题，巩固薄弱点</p>
+            </div>
+            <div className="lh-practice-preview-list">
+              {practiceItems.map((item) => (
+                <div className="lh-practice-row" key={item.title}>
+                  <span className="lh-row-icon">练</span>
+                  <div>
+                    <strong>{item.title}</strong>
+                    <p>{item.desc}</p>
+                  </div>
+                  <span className="lh-level-pill">{item.tag}</span>
+                </div>
+              ))}
+            </div>
+          </section>
 
-        <ToolboxCard />
+          <div className={styles.toolboxSlot}>
+            <ToolboxCard />
+          </div>
+        </div>
+
+        <aside className={styles.sideStack}>
+          <div className={styles.uploadSlot}>
+            <HomeDiagnosisCard />
+          </div>
+
+          <section className={`lh-card lh-parent-card ${styles.parentSlot}`}>
+            <div className="lh-section-head">
+              <h2>家长摘要</h2>
+              <p>家长也能看懂的学习反馈</p>
+            </div>
+            <p>孩子本次主要卡在【受力分析】和【概念理解】，建议先完成 3 道同类题训练，再回看本题解析。</p>
+            <Link className="lh-outline-button" href="/report">查看完整学情报告</Link>
+          </section>
+        </aside>
       </div>
     </AppShell>
   );
