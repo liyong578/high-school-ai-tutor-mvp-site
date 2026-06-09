@@ -12,12 +12,17 @@ type ExperienceCodeRow = {
   is_active: boolean;
 };
 
+type PhoneQuotaOverrideRow = {
+  max_uses: number;
+};
+
 type AccessValidation = {
   success: boolean;
   message: string;
   record?: ExperienceCodeRow;
   usedCount?: number;
   phoneUsedCount?: number;
+  effectivePhoneLimit?: number;
 };
 
 const DEFAULT_ORGANIZATION_NAME = "练会内测";
@@ -59,11 +64,12 @@ export async function verifyAccessCode(input: VerifyAccessInput) {
     issuedAt: Date.now()
   };
 
+  const effectivePhoneLimit = validation.effectivePhoneLimit ?? validation.record.per_phone_limit;
   const remainingUses = Math.max(
     0,
     Math.min(
       validation.record.max_uses - (validation.usedCount || 0) - 1,
-      validation.record.per_phone_limit - (validation.phoneUsedCount || 0) - 1
+      effectivePhoneLimit - (validation.phoneUsedCount || 0) - 1
     )
   );
 
@@ -151,11 +157,14 @@ async function validateCodeUsage(code: string, phone: string): Promise<AccessVal
   }
 
   const phoneUsedCount = await getPhoneUsedCount(code, phone);
-  if (phoneUsedCount >= record.per_phone_limit) {
+  const phoneOverrideLimit = await getPhoneOverrideLimit(code, phone);
+  const effectivePhoneLimit = phoneOverrideLimit ?? record.per_phone_limit;
+
+  if (phoneUsedCount >= effectivePhoneLimit) {
     return { success: false, message: "该手机号体验次数已用完" };
   }
 
-  return { success: true, message: "可以使用。", record, usedCount, phoneUsedCount };
+  return { success: true, message: "可以使用。", record, usedCount, phoneUsedCount, effectivePhoneLimit };
 }
 
 async function consumeAccessCode(input: {
@@ -225,6 +234,23 @@ async function getPhoneUsedCount(code: string, phone: string) {
   return count || 0;
 }
 
+async function getPhoneOverrideLimit(code: string, phone: string) {
+  const supabase = createSupabaseServiceClient();
+  const { data, error } = await supabase
+    .from("phone_quota_overrides")
+    .select("max_uses")
+    .eq("code", code)
+    .eq("phone", phone)
+    .maybeSingle<PhoneQuotaOverrideRow>();
+
+  if (error) {
+    if (isMissingQuotaTable(error.message)) return null;
+    throw new Error(`手机号单独额度查询失败：${error.message}`);
+  }
+
+  return typeof data?.max_uses === "number" ? data.max_uses : null;
+}
+
 function isExpired(expiresAt: string | null) {
   if (!expiresAt) return false;
   const timestamp = new Date(expiresAt).getTime();
@@ -237,4 +263,8 @@ function normalizePhone(phone: string) {
 
 function normalizeCode(code: string) {
   return code.trim().toUpperCase();
+}
+
+function isMissingQuotaTable(message: string) {
+  return /phone_quota_overrides|relation .* does not exist|schema cache/i.test(message);
 }
