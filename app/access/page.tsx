@@ -5,6 +5,24 @@ import { Suspense, useState } from "react";
 
 const grades = ["高一", "高二", "高三", "初三", "其他"];
 
+const fieldStyle = {
+  color: "#1e293b",
+  display: "grid",
+  fontWeight: 900,
+  gap: "8px"
+};
+
+const inputStyle = {
+  background: "#ffffff",
+  border: "1px solid #cfe0f5",
+  borderRadius: "8px",
+  color: "#0f172a",
+  minHeight: "42px",
+  outline: "none",
+  padding: "0 12px",
+  width: "100%"
+};
+
 export default function AccessPage() {
   return (
     <Suspense fallback={<main className="access-page">正在加载...</main>}>
@@ -97,30 +115,49 @@ function AccessForm() {
         </div>
         <p className="access-subtitle">请填写学生信息和体验码。验证通过后即可上传错题、识别图片并生成诊断报告。</p>
 
-        <form className="access-form" onSubmit={handleSubmit}>
-          <label>
+        <form
+          className="access-form"
+          onSubmit={handleSubmit}
+          style={{ display: "grid", gap: "15px", marginTop: "18px" }}
+        >
+          <label style={fieldStyle}>
             手机号
-            <input inputMode="numeric" maxLength={11} onChange={(event) => setPhone(event.target.value)} placeholder="请输入 11 位手机号" value={phone} />
+            <input inputMode="numeric" maxLength={11} onChange={(event) => setPhone(event.target.value)} placeholder="请输入 11 位手机号" style={inputStyle} value={phone} />
           </label>
-          <label>
+          <label style={fieldStyle}>
             学生姓名
-            <input onChange={(event) => setStudentName(event.target.value)} placeholder="例如：小明" value={studentName} />
+            <input onChange={(event) => setStudentName(event.target.value)} placeholder="例如：小明" style={inputStyle} value={studentName} />
           </label>
-          <label>
+          <label style={fieldStyle}>
             年级
-            <select onChange={(event) => setGrade(event.target.value)} value={grade}>
+            <select onChange={(event) => setGrade(event.target.value)} style={inputStyle} value={grade}>
               {grades.map((item) => <option key={item}>{item}</option>)}
             </select>
           </label>
-          <label>
+          <label style={fieldStyle}>
             体验码
-            <input onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="请输入老师或机构提供的体验码" value={code} />
+            <input onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="请输入老师或机构提供的体验码" style={inputStyle} value={code} />
           </label>
 
           {error ? <p className="access-error">{error}</p> : null}
           {message ? <p className="access-success">{message}</p> : null}
 
-          <button disabled={loading} type="submit">{loading ? "正在验证..." : "验证并进入"}</button>
+          <button
+            disabled={loading}
+            style={{
+              background: "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
+              border: 0,
+              borderRadius: "8px",
+              boxShadow: "0 12px 24px rgba(37, 99, 235, 0.24)",
+              color: "#fff",
+              cursor: loading ? "not-allowed" : "pointer",
+              fontWeight: 950,
+              minHeight: "46px",
+              opacity: loading ? 0.7 : 1,
+              padding: "0 18px"
+            }}
+            type="submit"
+          >{loading ? "正在验证..." : "验证并进入"}</button>
         </form>
       </section>
     </main>
