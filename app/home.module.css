@@ -171,6 +171,28 @@
   padding: 6px 9px;
 }
 
+.toolboxSlot :global(.lh-toolbox-card) {
+  padding: 18px 22px;
+}
+
+.toolboxSlot :global(.lh-section-head) {
+  margin-bottom: 10px;
+}
+
+.toolboxSlot :global(.lh-toolbox-grid) {
+  gap: 8px;
+}
+
+.toolboxSlot :global(.lh-tool-item) {
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.toolboxSlot :global(.lh-tool-item span) {
+  height: 30px;
+  width: 30px;
+}
+
 @media (min-width: 1500px) {
   .homeLayout {
     grid-template-columns: minmax(0, 760px) 360px;
