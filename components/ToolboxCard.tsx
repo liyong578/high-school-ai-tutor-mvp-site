@@ -1,6 +1,6 @@
 "use client";
 
-const tools = ["公式定理库", "知识点微课", "典型例题", "错因本", "提问解惑"];
+const tools = ["公式定理库", "知识点微课", "典型例题", "提问解惑"];
 
 export default function ToolboxCard() {
   return (
