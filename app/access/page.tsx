@@ -13,7 +13,7 @@ const fieldStyle: CSSProperties = {
   fontSize: "13px",
   fontWeight: 900,
   gap: "5px",
-  gridTemplateColumns: "68px minmax(0, 320px)",
+  gridTemplateColumns: "68px minmax(0, 280px)",
   width: "100%"
 };
 
@@ -22,7 +22,7 @@ const inputStyle: CSSProperties = {
   border: "1px solid #cfe0f5",
   borderRadius: "7px",
   color: "#0f172a",
-  maxWidth: "320px",
+  maxWidth: "280px",
   minHeight: "32px",
   outline: "none",
   padding: "0 9px",
