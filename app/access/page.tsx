@@ -55,9 +55,43 @@ function AccessForm() {
   return (
     <main className="access-page">
       <section className="access-card">
-        <div className="access-brand">
+        <div
+          className="access-brand"
+          style={{
+            background: "linear-gradient(135deg, rgba(224, 242, 254, 0.76) 0%, rgba(236, 253, 245, 0.7) 100%)",
+            border: "1px solid rgba(191, 219, 254, 0.86)",
+            borderRadius: "10px",
+            marginBottom: "14px",
+            padding: "14px 16px",
+            position: "relative"
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              background: "linear-gradient(180deg, #10B981 0%, #2563EB 100%)",
+              borderRadius: "999px",
+              height: "34px",
+              left: "0",
+              position: "absolute",
+              top: "18px",
+              width: "6px"
+            }}
+          />
           <div>
-            <p>练会 AI 错因陪练系统</p>
+            <p
+              style={{
+                background: "linear-gradient(90deg, #047857 0%, #0f766e 42%, #1d4ed8 100%)",
+                backgroundClip: "text",
+                color: "transparent",
+                fontSize: "24px",
+                fontWeight: 950,
+                letterSpacing: "0.06em",
+                lineHeight: 1.2,
+                margin: "0 0 8px",
+                WebkitBackgroundClip: "text"
+              }}
+            >练会 AI 错因陪练系统</p>
             <h1>进入练会物化内测</h1>
           </div>
         </div>
