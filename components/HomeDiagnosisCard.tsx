@@ -166,6 +166,7 @@ export default function HomeDiagnosisCard() {
           boxShadow: "0 10px 22px rgba(37, 99, 235, 0.14)",
           color: "#1d4ed8",
           fontWeight: 950,
+          marginBottom: "12px",
           marginTop: "2px"
         }}
         type="button"
