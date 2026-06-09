@@ -8,9 +8,9 @@ const grades = ["高一", "高二", "高三", "初三", "其他"];
 const fieldStyle = {
   color: "#1e293b",
   display: "grid",
-  fontSize: "14px",
+  fontSize: "13px",
   fontWeight: 900,
-  gap: "5px"
+  gap: "4px"
 };
 
 const inputStyle = {
@@ -18,9 +18,9 @@ const inputStyle = {
   border: "1px solid #cfe0f5",
   borderRadius: "7px",
   color: "#0f172a",
-  minHeight: "34px",
+  minHeight: "30px",
   outline: "none",
-  padding: "0 10px",
+  padding: "0 9px",
   width: "100%"
 };
 
@@ -119,7 +119,7 @@ function AccessForm() {
         <form
           className="access-form"
           onSubmit={handleSubmit}
-          style={{ display: "grid", gap: "10px", marginTop: "14px" }}
+          style={{ display: "grid", gap: "7px", marginTop: "10px" }}
         >
           <label style={fieldStyle}>
             手机号
@@ -150,13 +150,14 @@ function AccessForm() {
               background: "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
               border: 0,
               borderRadius: "8px",
-              boxShadow: "0 10px 20px rgba(37, 99, 235, 0.2)",
+              boxShadow: "0 8px 16px rgba(37, 99, 235, 0.18)",
               color: "#fff",
               cursor: loading ? "not-allowed" : "pointer",
               fontWeight: 950,
-              minHeight: "40px",
+              minHeight: "34px",
+              minWidth: "116px",
               opacity: loading ? 0.7 : 1,
-              padding: "0 18px"
+              padding: "0 14px"
             }}
             type="submit"
           >{loading ? "正在验证..." : "验证并进入"}</button>
