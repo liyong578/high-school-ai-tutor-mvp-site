@@ -144,7 +144,15 @@ export default function HomeDiagnosisCard() {
         <span className="lh-upload-icon">图</span>
         <strong>上传错题图片</strong>
         <p>{imageName || "识别后会先变成可修改文字，再开始诊断。"}</p>
-        <label className="lh-primary-button" htmlFor="homeQuestionImage">上传错题图片</label>
+        <label
+          className="lh-primary-button"
+          htmlFor="homeQuestionImage"
+          style={{
+            fontSize: "15px",
+            minHeight: "40px",
+            padding: "0 16px"
+          }}
+        >上传错题图片</label>
         <input accept="image/jpeg,image/png,image/webp" id="homeQuestionImage" onChange={handleImageChange} style={{ display: "none" }} type="file" />
       </div>
 
