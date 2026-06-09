@@ -148,7 +148,20 @@ export default function HomeDiagnosisCard() {
         <input accept="image/jpeg,image/png,image/webp" id="homeQuestionImage" onChange={handleImageChange} style={{ display: "none" }} type="file" />
       </div>
 
-      <button className="lh-outline-button" disabled={!imageFile || ocrLoading} onClick={handleRecognizeImage} type="button">
+      <button
+        className="lh-outline-button"
+        disabled={!imageFile || ocrLoading}
+        onClick={handleRecognizeImage}
+        style={{
+          background: "linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)",
+          border: "1px solid #60a5fa",
+          boxShadow: "0 10px 22px rgba(37, 99, 235, 0.14)",
+          color: "#1d4ed8",
+          fontWeight: 950,
+          marginTop: "2px"
+        }}
+        type="button"
+      >
         {ocrLoading ? "正在整理题目内容……" : "尝试自动识题"}
       </button>
 
