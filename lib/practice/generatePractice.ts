@@ -15,6 +15,7 @@ type GeneratePracticeInput = {
   mistakeReason?: string;
   correctAnswer?: string;
   reportSummary?: string;
+  diagramDescription?: string;
 };
 
 type GeneratePracticeResult = {
@@ -47,7 +48,7 @@ async function generateWithUnifiedDiagnosisAi(input: GeneratePracticeInput, star
     timeoutMs: 30000,
     retries: 2,
     messages: [
-      { role: "system", content: buildPracticeSystemPrompt(grade) },
+      { role: "system", content: buildPracticeSystemPrompt(grade, Boolean(input.diagramDescription?.trim())) },
       { role: "user", content: buildPracticeUserPrompt({ ...input, grade }) }
     ]
   });
@@ -69,16 +70,17 @@ async function generateWithUnifiedDiagnosisAi(input: GeneratePracticeInput, star
   };
 }
 
-function buildPracticeSystemPrompt(grade: Grade) {
+function buildPracticeSystemPrompt(grade: Grade, hasDiagramDescription: boolean) {
   return [
     "你是练会物化的同类题出题老师。练会物化 = 高中物理化学 AI错因陪练系统。",
     `学生当前年级：${grade}。请生成适合该年级阶段的同类训练题。`,
     getGradePracticeStrategy(grade),
+    hasDiagramDescription ? "本题包含图形信息。请参考文字化图形描述生成同类题；第一版不要求画新图，可以用文字描述图形、曲线、坐标轴、电路或实验装置。" : "",
     "只生成 3 道针对练习题，不要重新生成诊断报告。",
     "题目必须围绕原题考点和错因，不能只是把原题换几个字。",
     "解析要简洁清楚，避免过长。",
     "只输出严格 JSON，不要 Markdown。"
-  ].join("\n");
+  ].filter(Boolean).join("\n");
 }
 
 function buildPracticeUserPrompt(input: GeneratePracticeInput) {
@@ -87,6 +89,7 @@ function buildPracticeUserPrompt(input: GeneratePracticeInput) {
   return JSON.stringify(
     {
       originalQuestion: input.originalQuestion,
+      diagramDescription: input.diagramDescription || "无",
       subject: input.subject === "physics" ? "物理" : "化学",
       grade,
       chapter: input.chapter || "不确定",
@@ -101,6 +104,7 @@ function buildPracticeUserPrompt(input: GeneratePracticeInput) {
         "基础巩固题用于确认核心概念是否真正理解。",
         "同难度变式题与原题考点一致，但条件、问法、数字或情境要变化。",
         "易错陷阱题针对原错因设置陷阱。",
+        "如果 diagramDescription 不是“无”，请围绕图形描述设计文字化图形题，不要要求前端绘图。",
         "每道题 explanation 控制在 2-4 句，hint 控制在 1 句。"
       ],
       outputShape: {
