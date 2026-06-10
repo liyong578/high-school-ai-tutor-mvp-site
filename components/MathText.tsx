@@ -2,6 +2,7 @@
 
 import { Fragment, type ReactNode } from "react";
 import { BlockMath, InlineMath } from "react-katex";
+import styles from "./MathText.module.css";
 
 type MathTextProps = {
   text?: string | null;
@@ -27,7 +28,7 @@ export default function MathText({ text, inline = false }: MathTextProps) {
 
   if (inline) return <>{renderInline(value, "inline-root")}</>;
 
-  return <span className="lh-math-text">{parseMarkdownBlocks(value).map(renderBlock)}</span>;
+  return <span className={styles.mathText}>{parseMarkdownBlocks(value).map(renderBlock)}</span>;
 }
 
 function parseMarkdownBlocks(value: string): Block[] {
@@ -123,25 +124,26 @@ function parseMarkdownBlocks(value: string): Block[] {
 function renderBlock(block: Block, index: number): ReactNode {
   if (block.type === "blockMath") {
     return (
-      <span className="lh-math-block" key={index}>
+      <span className={styles.mathBlock} key={index}>
         <SafeBlockMath math={block.content} raw={`$$${block.content}$$`} />
       </span>
     );
   }
 
   if (block.type === "heading") {
-    return <strong className={`lh-markdown-heading level-${block.level}`} key={index}>{renderInline(block.content, `heading-${index}`)}</strong>;
+    const headingClass = `${styles.heading} ${block.level === 4 ? styles.level4 : styles.level3}`;
+    return <strong className={headingClass} key={index}>{renderInline(block.content, `heading-${index}`)}</strong>;
   }
 
   if (block.type === "list") {
     return (
-      <ul className="lh-markdown-list" key={index}>
+      <ul className={styles.list} key={index}>
         {block.items.map((item, itemIndex) => <li key={itemIndex}>{renderInline(item, `li-${index}-${itemIndex}`)}</li>)}
       </ul>
     );
   }
 
-  return <span className="lh-markdown-paragraph" key={index}>{renderInline(block.content, `p-${index}`)}</span>;
+  return <span className={styles.paragraph} key={index}>{renderInline(block.content, `p-${index}`)}</span>;
 }
 
 function renderInline(value: string, keyPrefix: string): ReactNode[] {
