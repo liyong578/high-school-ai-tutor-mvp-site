@@ -190,7 +190,9 @@ export default function ReportClient() {
             <p>下面按考点、错因、概念、解题路径展开看。看完后，可以再生成三道针对练习。</p>
           </section>
 
-          {isChoiceAnswerVisible(currentReport.choiceAnswer) ? <ChoiceAnswerCard choiceAnswer={currentReport.choiceAnswer} /> : null}
+          {isChoiceAnswerVisible(currentReport.choiceAnswer)
+            ? <ChoiceAnswerCard choiceAnswer={currentReport.choiceAnswer} />
+            : <ReferenceAnswerCard report={currentReport} />}
 
           <section className="lh-card lh-report-main-card">
             <div className="lh-section-head compact">
@@ -341,6 +343,24 @@ function ChoiceAnswerCard({ choiceAnswer }: { choiceAnswer: ChoiceAnswer }) {
   );
 }
 
+function ReferenceAnswerCard({ report }: { report: StudyReport }) {
+  const answer = getReferenceAnswer(report);
+
+  return (
+    <section className="lh-card lh-reference-answer-card">
+      <div className="lh-section-head compact">
+        <h2>参考答案</h2>
+        <p>非选择题先看关键结论，再看下面的完整解题路径。</p>
+      </div>
+      <div className="lh-reference-answer compact">
+        <span>关键结论</span>
+        <p><FormulaRenderer text={answer.finalAnswer} /></p>
+      </div>
+      <p className="lh-choice-reason"><strong>判断依据：</strong><FormulaRenderer inline text={answer.reason} /></p>
+    </section>
+  );
+}
+
 function PracticeQuestionCard({ item, state, updateState, onSubmit }: {
   item: PracticeQuestion;
   state: PracticeState;
@@ -417,6 +437,21 @@ function ParentSummaryCard({ report }: { report: StudyReport }) {
 
 function isChoiceAnswerVisible(choiceAnswer: StudyReport["choiceAnswer"]): choiceAnswer is ChoiceAnswer {
   return Boolean(choiceAnswer && (choiceAnswer.correctOption || choiceAnswer.reason));
+}
+
+function getReferenceAnswer(report: StudyReport) {
+  const conclusionStep = findStepContent(report, ["总结", "套路", "结论"]);
+  const reasoningStep = findStepContent(report, ["列式", "推理", "计算", "方法"]);
+  const finalAnswer = conclusionStep || reasoningStep || report.errorDiagnosis.correctUnderstanding || report.conceptCard.oneSentence;
+  const reason = reasoningStep && reasoningStep !== finalAnswer
+    ? reasoningStep
+    : report.errorDiagnosis.correctUnderstanding || report.conceptCard.examFocus || report.conceptCard.oneSentence;
+
+  return { finalAnswer, reason };
+}
+
+function findStepContent(report: StudyReport, keywords: string[]) {
+  return report.solutionSteps.find((step) => keywords.some((keyword) => step.name.includes(keyword)))?.content || "";
 }
 
 function buildPracticeCacheKey(question: string, report: StudyReport) {
