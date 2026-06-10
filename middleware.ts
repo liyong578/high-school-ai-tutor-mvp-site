@@ -41,15 +41,12 @@ export function middleware(request: NextRequest) {
 
   const url = request.nextUrl.clone();
   url.pathname = "/access";
-  url.searchParams.set("next", pathname === "/" ? "/analysis" : pathname);
+  url.searchParams.set("next", pathname);
   return NextResponse.redirect(url);
 }
 
 function isProtectedPage(pathname: string) {
-  return PROTECTED_PAGE_PATHS.some((path) => {
-    if (path === "/") return pathname === "/";
-    return pathname === path || pathname.startsWith(`${path}/`);
-  });
+  return PROTECTED_PAGE_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
 function isSafeNextPath(next: string | null) {
@@ -58,7 +55,6 @@ function isSafeNextPath(next: string | null) {
 
 export const config = {
   matcher: [
-    "/",
     "/access",
     "/analysis/:path*",
     "/physics/:path*",
