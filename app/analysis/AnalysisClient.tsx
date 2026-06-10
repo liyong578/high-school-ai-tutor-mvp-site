@@ -26,11 +26,15 @@ const OCR_FINAL_GENERIC_MESSAGE = "题目内容未能完整提取，你可以手
 const DIAGNOSIS_RETRYING_MESSAGE = "AI服务连接波动，正在自动重试一次……";
 
 type Subject = "physics" | "chemistry";
-type OcrMode = "auto" | "vision";
+type OcrMode = "auto" | "enhance";
 
 type OcrResponse = {
   success?: boolean;
   extractedText?: string;
+  enhancedText?: string;
+  diagramDescription?: string;
+  hasDiagramSuspected?: boolean;
+  userMessage?: string;
   subjectGuess?: "physics" | "chemistry" | "unknown";
   provider?: "tencent" | "bestopenapi";
   fallbackUsed?: boolean;
@@ -58,6 +62,7 @@ function AnalysisContent() {
   const [grade, setGrade] = useState<Grade>("高二");
   const [chapter, setChapter] = useState("不确定");
   const [question, setQuestion] = useState("");
+  const [diagramDescription, setDiagramDescription] = useState("");
   const [studentAnswer, setStudentAnswer] = useState("");
   const [stuckPoint, setStuckPoint] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -118,8 +123,8 @@ function AnalysisContent() {
   );
   const ocrStepIndex = Math.min(3, Math.floor(ocrElapsedSeconds / 5));
   const ocrWaitMessage =
-    ocrMode === "vision"
-      ? "正在继续整理题目内容，请稍等……"
+    ocrMode === "enhance"
+      ? "正在补充整理图形信息，请稍等……"
       : ocrElapsedSeconds >= 20
         ? OCR_SLOW_MESSAGE
         : ocrElapsedSeconds >= 8
@@ -135,7 +140,10 @@ function AnalysisContent() {
     const file = event.target.files?.[0] || null;
     setOcrSuccess(false);
     setCanUseVisionSupplement(false);
+    setDiagramDescription("");
     setOcrElapsedSeconds(0);
+    sessionStorage.removeItem("latestDiagramDescription");
+    sessionStorage.removeItem("latestQuestionImageDataUrl");
 
     if (!file) {
       setImageFile(null);
@@ -148,9 +156,11 @@ function AnalysisContent() {
     try {
       const compressedFile = await compressImageIfNeeded(file);
       setImageFile(compressedFile);
+      storeImageDataUrl(compressedFile);
       setOcrMessage("图片已准备好，点击“尝试自动识题”。");
     } catch {
       setImageFile(file);
+      storeImageDataUrl(file);
       setOcrMessage("图片已准备好，点击“尝试自动识题”。");
     }
   }
@@ -182,13 +192,25 @@ function AnalysisContent() {
       const data = await response.json() as OcrResponse;
 
       if (response.ok && data.success && data.extractedText) {
-        setQuestion(data.extractedText);
+        const nextDiagramDescription = data.diagramDescription?.trim() || "";
+        const nextQuestion = mode === "enhance"
+          ? mergeEnhancedQuestion(question, data.extractedText, nextDiagramDescription)
+          : data.extractedText;
+        setQuestion(nextQuestion);
+        setDiagramDescription(nextDiagramDescription);
+        sessionStorage.setItem("latestDiagramDescription", nextDiagramDescription);
         if (data.subjectGuess === "physics" || data.subjectGuess === "chemistry") {
           setSubject(data.subjectGuess);
         }
         setOcrSuccess(true);
-        setCanUseVisionSupplement(data.provider === "tencent" && !data.fallbackUsed);
-        setOcrMessage(getOcrSuccessMessage());
+        setCanUseVisionSupplement(Boolean(mode === "auto" && data.hasDiagramSuspected));
+        setOcrMessage(
+          mode === "enhance"
+            ? data.userMessage || "图形内容已补充，请检查是否完整。"
+            : data.hasDiagramSuspected
+              ? "这道题可能包含图形信息，请检查题目内容是否完整。"
+              : getOcrSuccessMessage()
+        );
         return;
       }
 
@@ -217,7 +239,7 @@ function AnalysisContent() {
       const response = await fetch("/api/diagnose", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject, grade, chapter, question, studentAnswer, stuckPoint })
+        body: JSON.stringify({ subject, grade, chapter, question, studentAnswer, stuckPoint, diagramDescription })
       });
       const data = await response.json();
 
@@ -226,7 +248,8 @@ function AnalysisContent() {
       }
 
       sessionStorage.setItem("latestQuestionText", question);
-      sessionStorage.setItem("latestStudyReport", JSON.stringify({ ...data.report, grade: data.report?.grade || grade }));
+      sessionStorage.setItem("latestDiagramDescription", diagramDescription);
+      sessionStorage.setItem("latestStudyReport", JSON.stringify({ ...data.report, grade: data.report?.grade || grade, diagramDescription: data.report?.diagramDescription || diagramDescription }));
       router.push("/report");
     } catch (err) {
       setError(err instanceof Error ? err.message : "错题诊断失败，请稍后重试。");
@@ -297,8 +320,8 @@ function AnalysisContent() {
             {ocrLoading && ocrMode === "auto" ? "正在整理题目内容…" : "尝试自动识题"}
           </button>
           {canUseVisionSupplement && !ocrLoading ? (
-            <button className="lh-outline-button" disabled={!imageFile} onClick={() => handleRecognizeImage("vision")} type="button">
-              内容不完整？补充识别
+            <button className="lh-outline-button" disabled={!imageFile} onClick={() => handleRecognizeImage("enhance")} type="button">
+              补充识别图形
             </button>
           ) : null}
           {ocrLoading ? <OcrWaitingCard message={ocrWaitMessage} stepIndex={ocrStepIndex} /> : null}
@@ -308,6 +331,13 @@ function AnalysisContent() {
             <label htmlFor="question">粘贴或输入题目内容（支持公式、文字）</label>
             <textarea className="textarea" id="question" placeholder="把题干、选项、公式、图示文字描述和已知条件都放进来。" value={question} onChange={(event) => setQuestion(event.target.value)} />
           </div>
+
+          {diagramDescription ? (
+            <div className="field">
+              <label htmlFor="diagramDescription">图形信息</label>
+              <textarea className="textarea compact" id="diagramDescription" value={diagramDescription} onChange={(event) => setDiagramDescription(event.target.value)} />
+            </div>
+          ) : null}
 
           <div className="field">
             <label htmlFor="studentAnswer">你当时是怎么做的？</label>
@@ -372,6 +402,27 @@ function getOcrSuccessMessage() {
 
 function getOcrFailureMessage() {
   return OCR_FINAL_GENERIC_MESSAGE;
+}
+
+function mergeEnhancedQuestion(currentQuestion: string, extractedText: string, diagramDescription: string) {
+  if (!currentQuestion.trim()) return extractedText;
+  if (!diagramDescription.trim()) return extractedText || currentQuestion;
+  if (currentQuestion.includes(diagramDescription)) return currentQuestion;
+  return `${currentQuestion.trim()}\n\n图形信息：\n${diagramDescription.trim()}`;
+}
+
+function storeImageDataUrl(file: File) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (typeof reader.result === "string") {
+      try {
+        sessionStorage.setItem("latestQuestionImageDataUrl", reader.result);
+      } catch {
+        sessionStorage.removeItem("latestQuestionImageDataUrl");
+      }
+    }
+  };
+  reader.readAsDataURL(file);
 }
 
 async function compressImageIfNeeded(file: File) {
