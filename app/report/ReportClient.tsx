@@ -391,11 +391,9 @@ function PracticeQuestionCard({ item, state, updateState, onSubmit }: {
       <div className="lh-card-actions compact">
         <button className="lh-primary-button small" disabled={state.loading} onClick={onSubmit} type="button">{state.loading ? "正在判断..." : "提交答案"}</button>
         <button className="lh-outline-button small" onClick={() => updateState({ hintLevel: Math.max(state.hintLevel, 1) as 1 | 2 })} type="button">给我一点提示</button>
-        <button className="lh-outline-button small" onClick={() => updateState({ hintLevel: 2 })} type="button">再提示一点</button>
         <button className="lh-outline-button small" onClick={() => updateState({ showSolution: true })} type="button">查看完整解析</button>
       </div>
-      {state.hintLevel >= 1 ? <p className="lh-success-note">提示 1：<FormulaRenderer inline text={item.hintLevel1 || item.hint || "先找题干中的已知条件和核心考点。"} /></p> : null}
-      {state.hintLevel >= 2 ? <p className="lh-success-note">提示 2：<FormulaRenderer inline text={item.hintLevel2 || "再对照本题错因，检查是否重复犯错。"} /></p> : null}
+      {state.hintLevel >= 1 ? <p className="lh-success-note">提示：<FormulaRenderer inline text={item.hintLevel1 || item.hint || "先找题干中的已知条件和核心考点。"} /></p> : null}
       {state.feedback ? <p className="lh-warning-note" style={{ whiteSpace: "pre-line" }}><FormulaRenderer text={state.feedback} /></p> : null}
       {state.showSolution ? (
         <div className="lh-solution-box">
