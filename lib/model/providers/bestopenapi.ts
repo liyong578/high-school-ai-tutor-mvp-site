@@ -123,12 +123,12 @@ function buildBestOpenApiUrl(baseUrl: string) {
 function classifyBestOpenApiStatus(status: number, responseText: string) {
   const text = responseText.toLowerCase();
 
-  if (status === 401 || status === 403) return "API Key 或模型权限异常。";
-  if (status === 404 || /not found|route|path|endpoint|cannot post|invalid url|404/.test(text)) return "请检查 BESTOPENAPI_BASE_URL。";
-  if (/model not found|invalid model|model.*not exist|model.*does not exist|no such model|unknown model|模型不存在|模型名/.test(text)) return "请检查 BESTOPENAPI_MODEL。";
-  if (status === 429) return "上游模型请求过于频繁，请稍后重试。";
-  if (status >= 500) return "上游模型服务暂时不稳定，请稍后重试。";
-  return `BestOpenAPI 调用失败，状态码 ${status}。请在 Vercel 日志中查看上游返回详情。`;
+  if (status === 401 || status === 403) return "DIAGNOSE_AUTH_ERROR";
+  if (status === 429 || status === 502 || status === 503 || status === 504) return `AI_SERVICE_BUSY:${status}`;
+  if (status === 404 || /not found|route|path|endpoint|cannot post|invalid url|404/.test(text)) return "DIAGNOSE_BASE_URL_ERROR";
+  if (/model not found|invalid model|model.*not exist|model.*does not exist|no such model|unknown model|模型不存在|模型名/.test(text)) return "DIAGNOSE_MODEL_ERROR";
+  if (status >= 500) return `AI_SERVICE_BUSY:${status}`;
+  return `DIAGNOSE_UPSTREAM_ERROR:${status}`;
 }
 
 function extractAssistantContent(responseText: string) {
@@ -137,7 +137,7 @@ function extractAssistantContent(responseText: string) {
   try {
     data = JSON.parse(responseText);
   } catch {
-    throw new Error("BestOpenAPI 返回内容不是有效 JSON。请在 Vercel 日志中查看完整上游返回。");
+    throw new Error("DIAGNOSE_RESPONSE_JSON_ERROR");
   }
 
   const content = (data as { choices?: Array<{ message?: { content?: unknown }; text?: unknown }> })?.choices?.[0]?.message?.content;
@@ -151,7 +151,7 @@ function extractAssistantContent(responseText: string) {
     return text;
   }
 
-  throw new Error("BestOpenAPI 没有返回可解析的错题诊断内容。请在 Vercel 日志中查看完整上游返回。");
+  throw new Error("DIAGNOSE_EMPTY_CONTENT");
 }
 
 async function parseReportFromText(
@@ -199,7 +199,7 @@ async function parseReportFromText(
     return fallbackReport;
   }
 
-  throw new Error("报告内容格式需要重新整理，请重新提交一次。");
+  throw new Error("DIAGNOSE_REPORT_FORMAT_ERROR");
 }
 
 function buildJsonCandidates(text: string) {
