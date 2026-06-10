@@ -12,7 +12,11 @@
 - 腾讯云 GeneralBasicOCR 优先识题；Gemini / BestOpenAPI 视觉模型兜底。
 - BestOpenAPI / 怪兽API 通道接入。
 - DeepSeek 主诊断模型配置。
-- 诊断模型备用通道：主模型或主 Base URL 返回 502/503/504、超时或网络失败时，可自动尝试 `DIAGNOSIS_FALLBACK_MODEL`。
+- 企业级诊断高可用：支持 `DIAG_PRIMARY_*` 主线路/主模型与 `DIAG_SECONDARY_*` 备用线路/备用模型。
+- 兼容旧诊断配置：`BESTOPENAPI_*` 与 `DIAGNOSIS_FALLBACK_*` 仍可继续使用。
+- 自动故障切换：主线路返回 502/503/504、超时、网络失败、连接重置、上游不可用或 system disk overloaded 时，自动尝试备用诊断线路。
+- 短时熔断机制：主线路连续失败后，未来几分钟内优先跳过主线路并使用备用线路，熔断结束后自动恢复检测。
+- 内部健康检查页 `/admin/health-check` 可查看当前主模型、备用模型、主线路、备用线路、最近是否切换、切换原因、近期成功率和失败率。
 - AI API 自动重试、超时控制和错误分类。
 - 学生端隐藏技术错误，最终只展示可理解的友好提示。
 - Mock fallback。
@@ -28,7 +32,6 @@
 - 家长摘要。
 - 学习工具箱静态展示。
 - 内部模型评测页 `/admin/model-test`。
-- 内部 AI 接口健康检查页 `/admin/health-check`。
 - `MODEL_TEST_PASSWORD` 简单保护。
 - 品牌 UI 升级：练会 / 练会物化。
 - 机构复制销售配置预留。
@@ -58,7 +61,7 @@
 - 报告页移动端细节继续优化。
 - 家长摘要更口语、更短。
 - 模型评测结果导出和保存。
-- 健康检查支持多个 AI Base URL 自动轮询。
+- 健康检查支持更多 AI Base URL 轮询和持久化统计。
 - 针对 Vercel 到 AI API 的网络波动评估国内服务器部署。
 - 机构品牌配置 UI 化。
 - 使用次数限制和额度系统。
