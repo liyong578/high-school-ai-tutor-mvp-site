@@ -171,7 +171,7 @@ function parseInlineSegments(value: string): InlineSegment[] {
   const segments: InlineSegment[] = [];
   let cursor = 0;
 
-  for (const match of value.matchAll(inlinePattern)) {
+  for (const match of Array.from(value.matchAll(inlinePattern))) {
     const raw = match[0];
     const index = match.index || 0;
 
