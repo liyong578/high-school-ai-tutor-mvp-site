@@ -1,6 +1,7 @@
 import { buildDiagnosisSystemPrompt, buildDiagnosisUserPrompt, normalizeGrade, normalizeReport } from "@/lib/model/reportPrompt";
 import type { ModelProvider } from "@/lib/model/types";
-import type { StudyReport } from "@/lib/types";
+import type { DiagnosisInput, StudyReport } from "@/lib/types";
+import { fetchWithRetry } from "@/lib/utils/fetchWithRetry";
 
 export const bestOpenApiProvider: ModelProvider = {
   name: "bestopenapi",
@@ -29,28 +30,27 @@ export const bestOpenApiProvider: ModelProvider = {
     console.info("[BestOpenAPI] request url:", requestUrl);
     console.info("[BestOpenAPI] model:", model);
     console.info("[BestOpenAPI] grade:", normalizeGrade(input.grade));
-    console.info("[BestOpenAPI] call mode: direct fetch");
+    console.info("[BestOpenAPI] call mode: fetchWithRetry");
 
-    const response = await fetch(requestUrl, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(requestBody)
+    const { responseText, status, ok } = await postChatCompletion({
+      apiKey,
+      body: requestBody,
+      logPrefix: "[BestOpenAPI] diagnose",
+      requestUrl,
+      retries: 2,
+      timeoutMs: 35000
     });
 
-    const responseText = await response.text();
-    console.info("[BestOpenAPI] response status:", response.status);
+    console.info("[BestOpenAPI] response status:", status);
     console.info("[BestOpenAPI] response text:", sanitizeLogText(responseText));
 
-    if (!response.ok) {
-      throw new Error(classifyBestOpenApiStatus(response.status, responseText));
+    if (!ok) {
+      throw new Error(classifyBestOpenApiStatus(status, responseText));
     }
 
     const content = extractAssistantContent(responseText);
     const parseStartedAt = Date.now();
-    const report = await parseReportFromText(content, async (rawText, localError) => {
+    const report = await parseReportFromText(content, input, async (rawText, localError) => {
       console.warn("[BestOpenAPI] local JSON recovery failed:", localError.message);
       return repairReportJsonWithModel({ apiKey, model, requestUrl, rawText });
     });
@@ -60,6 +60,51 @@ export const bestOpenApiProvider: ModelProvider = {
     return { ...normalizedReport, grade: normalizeGrade(input.grade) };
   }
 };
+
+async function postChatCompletion({
+  apiKey,
+  body,
+  logPrefix,
+  requestUrl,
+  retries,
+  timeoutMs
+}: {
+  apiKey: string;
+  body: unknown;
+  logPrefix: string;
+  requestUrl: string;
+  retries: number;
+  timeoutMs: number;
+}) {
+  const response = await fetchWithRetry(requestUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(body),
+    retries,
+    timeoutMs,
+    onAttemptStart: (log) => {
+      console.info(`${logPrefix} attempt ${log.attempt}/${log.maxAttempts} start`);
+      console.info(`${logPrefix} final url:`, log.finalUrl);
+    },
+    onAttempt: (log) => {
+      console.info(`${logPrefix} attempt ${log.attempt}/${log.maxAttempts} durationMs:`, log.durationMs);
+      console.info(`${logPrefix} attempt status:`, log.status || "no_status");
+      console.info(`${logPrefix} attempt errorType:`, log.errorType || "none");
+      console.info(`${logPrefix} attempt error message:`, log.errorMessage || "none");
+      console.info(`${logPrefix} attempt will retry:`, log.willRetry ? "yes" : "no");
+      console.info(`${logPrefix} attempt retryDelayMs:`, log.retryDelayMs);
+    }
+  });
+
+  return {
+    ok: response.ok,
+    status: response.status,
+    responseText: await response.text()
+  };
+}
 
 function buildBestOpenApiUrl(baseUrl: string) {
   const normalized = baseUrl.trim().replace(/\/+$/, "");
@@ -81,7 +126,9 @@ function classifyBestOpenApiStatus(status: number, responseText: string) {
   if (status === 401 || status === 403) return "API Key 或模型权限异常。";
   if (status === 404 || /not found|route|path|endpoint|cannot post|invalid url|404/.test(text)) return "请检查 BESTOPENAPI_BASE_URL。";
   if (/model not found|invalid model|model.*not exist|model.*does not exist|no such model|unknown model|模型不存在|模型名/.test(text)) return "请检查 BESTOPENAPI_MODEL。";
-  return "BestOpenAPI 调用失败。请在 Vercel 日志中查看上游返回详情。";
+  if (status === 429) return "上游模型请求过于频繁，请稍后重试。";
+  if (status >= 500) return "上游模型服务暂时不稳定，请稍后重试。";
+  return `BestOpenAPI 调用失败，状态码 ${status}。请在 Vercel 日志中查看上游返回详情。`;
 }
 
 function extractAssistantContent(responseText: string) {
@@ -109,6 +156,7 @@ function extractAssistantContent(responseText: string) {
 
 async function parseReportFromText(
   text: string,
+  input: DiagnosisInput,
   repairWithModel: (rawText: string, localError: Error) => Promise<string>
 ): Promise<StudyReport> {
   const candidates = buildJsonCandidates(text);
@@ -123,21 +171,34 @@ async function parseReportFromText(
   }
 
   const localError = lastError || new Error("未能从模型返回内容中提取可解析 JSON");
-  const repairedText = await repairWithModel(text, localError);
-  const repairedCandidates = buildJsonCandidates(repairedText);
 
-  for (const candidate of repairedCandidates) {
-    try {
-      console.info("[BestOpenAPI] model JSON repair succeeded");
-      return JSON.parse(candidate) as StudyReport;
-    } catch (error) {
-      lastError = error instanceof Error ? error : new Error("repaired JSON parse failed");
+  try {
+    const repairedText = await repairWithModel(text, localError);
+    const repairedCandidates = buildJsonCandidates(repairedText);
+
+    for (const candidate of repairedCandidates) {
+      try {
+        console.info("[BestOpenAPI] model JSON repair succeeded");
+        return JSON.parse(candidate) as StudyReport;
+      } catch (error) {
+        lastError = error instanceof Error ? error : new Error("repaired JSON parse failed");
+      }
     }
+
+    console.error("[BestOpenAPI] model JSON repair failed. Last error:", lastError?.message);
+    console.error("[BestOpenAPI] original assistant content snippet:", sanitizeLogText(text).slice(0, 3000));
+    console.error("[BestOpenAPI] repaired content snippet:", sanitizeLogText(repairedText).slice(0, 3000));
+  } catch (repairError) {
+    console.error("[BestOpenAPI] model JSON repair request failed:", repairError);
+    console.error("[BestOpenAPI] original assistant content snippet:", sanitizeLogText(text).slice(0, 3000));
   }
 
-  console.error("[BestOpenAPI] model JSON repair failed. Last error:", lastError?.message);
-  console.error("[BestOpenAPI] original assistant content snippet:", sanitizeLogText(text).slice(0, 3000));
-  console.error("[BestOpenAPI] repaired content snippet:", sanitizeLogText(repairedText).slice(0, 3000));
+  const fallbackReport = buildFallbackReportFromText(text, input);
+  if (fallbackReport) {
+    console.warn("[BestOpenAPI] using fallback report from assistant text");
+    return fallbackReport;
+  }
+
   throw new Error("报告内容格式需要重新整理，请重新提交一次。");
 }
 
@@ -178,13 +239,9 @@ async function repairReportJsonWithModel({
   const startedAt = Date.now();
   console.info("[BestOpenAPI] model JSON repair start");
 
-  const response = await fetch(requestUrl, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
+  const { responseText, status, ok } = await postChatCompletion({
+    apiKey,
+    body: {
       model,
       messages: [
         {
@@ -202,19 +259,83 @@ async function repairReportJsonWithModel({
           ].join("\n")
         }
       ]
-    })
+    },
+    logPrefix: "[BestOpenAPI] repair",
+    requestUrl,
+    retries: 1,
+    timeoutMs: 25000
   });
 
-  const responseText = await response.text();
-  console.info("[BestOpenAPI] model JSON repair status:", response.status);
+  console.info("[BestOpenAPI] model JSON repair status:", status);
   console.info("[BestOpenAPI] model JSON repair ms:", Date.now() - startedAt);
   console.info("[BestOpenAPI] model JSON repair response:", sanitizeLogText(responseText));
 
-  if (!response.ok) {
-    throw new Error(classifyBestOpenApiStatus(response.status, responseText));
+  if (!ok) {
+    throw new Error(classifyBestOpenApiStatus(status, responseText));
   }
 
   return extractAssistantContent(responseText);
+}
+
+function buildFallbackReportFromText(text: string, input: DiagnosisInput): StudyReport | null {
+  const content = stripMarkdownFence(text)
+    .replace(/[{}\[\]"]/g, "")
+    .replace(/\s{3,}/g, "\n")
+    .trim()
+    .slice(0, 1400);
+
+  if (content.length < 80) {
+    return null;
+  }
+
+  const grade = normalizeGrade(input.grade);
+  const subjectName = input.subject === "chemistry" ? "化学" : "物理";
+  const chapter = input.chapter && input.chapter !== "不确定" ? input.chapter : "自动识别";
+  const weakPoint = input.subject === "chemistry" ? "概念判断与条件识别" : "概念理解与条件分析";
+
+  return {
+    grade,
+    topicCard: {
+      subject: subjectName,
+      chapter,
+      knowledgePoints: [weakPoint],
+      difficulty: "中等"
+    },
+    choiceAnswer: null,
+    conceptCard: {
+      oneSentence: "这道题需要先回到题干条件，再判断对应概念和方法。",
+      lifeAnalogy: "先看清规则和条件，再决定用哪种方法处理。",
+      formulaMeaning: "本题涉及的公式或关系式，需要结合题干条件判断适用范围。",
+      commonMistakes: ["只看关键词就套方法", "忽略题干中的限制条件"],
+      examFocus: "考试常考你能否准确识别条件、概念和方法适用范围。"
+    },
+    solutionSteps: [
+      { name: "Step 1 找条件", content: "先把题干里的已知条件、问法和限制条件圈出来。" },
+      { name: "Step 2 判断考点", content: `本题主要围绕${weakPoint}展开。` },
+      { name: "Step 3 选择方法", content: "根据题目条件选择对应概念、公式或判断方法。" },
+      { name: "Step 4 列式/推理", content },
+      { name: "Step 5 总结套路", content: "下次遇到同类题，先判断条件是否满足，再进入计算或选项排除。" }
+    ],
+    errorDiagnosis: {
+      tags: ["条件判断遗漏", "概念理解不稳"],
+      reason: "系统已获得模型返回内容，但报告结构整理不够稳定。本题仍建议先从题干条件和核心概念入手核对。",
+      correctUnderstanding: "不要急着套答案，先判断题目真正考查的概念、条件和适用范围。",
+      fixMethod: "重新读题时先标出已知条件、关键词和问法，再逐步判断。"
+    },
+    practiceQuestions: [],
+    practiceSummary: {
+      completedCount: 0,
+      correctCount: 0,
+      remainingMistakeTags: ["条件判断遗漏", "概念理解不稳"],
+      nextRecommendation: "先看完本题诊断，再点击开始针对练习。"
+    },
+    reviewAdvice: {
+      weakPoint,
+      nextStep: "先回看题干条件和概念讲解，再尝试生成同类题训练。",
+      trainingDirection: "围绕条件判断和概念适用范围做同类训练。",
+      parentSummary: `本题暴露出孩子对【${weakPoint}】还不够稳，建议先回看诊断报告，再完成 3 道同类训练题。`
+    }
+  };
 }
 
 function stripMarkdownFence(text: string) {
@@ -277,8 +398,8 @@ function extractBalancedJsonObject(text: string) {
 function cleanupJsonText(text: string) {
   return stripMarkdownFence(text)
     .replace(/^\uFEFF/, "")
-    .replace(/[“”]/g, '"')
-    .replace(/[‘’]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/[\u2018\u2019]/g, "'")
     .replace(/,\s*([}\]])/g, "$1")
     .replace(/\u0000/g, "")
     .trim();
