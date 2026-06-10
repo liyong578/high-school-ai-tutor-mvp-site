@@ -10,6 +10,20 @@
 - 影响范围
 - 相关 commit
 
+## 2026-06 企业级诊断高可用架构
+
+变更类型：稳定性优化 / 线路容灾 / 模型容灾
+
+变更内容：诊断链路升级为主线路/主模型 + 备用线路/备用模型架构。新增 `DIAG_PRIMARY_BASE_URL`、`DIAG_PRIMARY_API_KEY`、`DIAG_PRIMARY_MODEL` 和 `DIAG_SECONDARY_BASE_URL`、`DIAG_SECONDARY_API_KEY`、`DIAG_SECONDARY_MODEL`，同时继续兼容 `BESTOPENAPI_*` 和 `DIAGNOSIS_FALLBACK_*`。当主线路出现 502、503、504、超时、网络失败、连接重置、上游不可用或 `system disk overloaded` 时，系统自动尝试备用诊断线路。
+
+新增熔断机制：主线路连续失败后，未来几分钟内直接跳过主线路并优先使用备用线路；熔断结束后自动恢复检测主线路。
+
+新增健康检查能力：`/admin/health-check` 展示当前主模型、备用模型、主线路、备用线路、最近是否发生切换、最近切换原因、最近成功率和失败率。学生端不展示模型、线路、状态码、API 或上游错误。
+
+影响范围：BestOpenAPI 诊断 provider、内部健康检查接口、内部健康检查页面、环境变量示例和项目文档。未修改腾讯 OCR、图片上传、登录鉴权、Supabase 次数统计、报告结构、同类题按需生成、公式渲染和首页流程。
+
+相关 commit：add diagnosis circuit breaker and secondary route
+
 ## 2026-06 诊断模型备用通道
 
 变更类型：稳定性优化 / 模型通道容灾
