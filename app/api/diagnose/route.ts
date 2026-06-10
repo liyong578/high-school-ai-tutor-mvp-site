@@ -80,18 +80,10 @@ function classifyDiagnoseError(error: unknown) {
   if (error instanceof FetchWithRetryError) {
     const retryAttempted = error.attempts.some((attempt) => attempt.attempt > 1);
 
-    if (error.errorType === "network_fetch_failed") {
+    if (error.errorType === "network_fetch_failed" || error.errorType === "timeout_error") {
       return {
-        message: "诊断服务连接有点波动，请稍后重新提交一次。",
-        errorType: "network_fetch_failed",
-        retryAttempted
-      };
-    }
-
-    if (error.errorType === "timeout_error") {
-      return {
-        message: "诊断报告生成较慢，请稍后重新提交一次。",
-        errorType: "timeout_error",
+        message: "AI 服务繁忙，请稍后重试。",
+        errorType: "ai_service_busy",
         retryAttempted
       };
     }
@@ -129,26 +121,10 @@ function classifyDiagnoseError(error: unknown) {
   const formatError = /json|格式|解析|parse|整理|DIAGNOSE_RESPONSE_JSON_ERROR|DIAGNOSE_EMPTY_CONTENT|DIAGNOSE_REPORT_FORMAT_ERROR/i.test(rawMessage);
   const technicalError = /bestopenapi|openai|api\b|vercel|base_url|model|key|上游|provider|authorization|bearer|DIAGNOSE_/i.test(rawMessage);
 
-  if (busyError) {
+  if (busyError || networkError || timeoutError) {
     return {
       message: "AI 服务繁忙，请稍后重试。",
       errorType: "ai_service_busy",
-      retryAttempted: false
-    };
-  }
-
-  if (networkError) {
-    return {
-      message: "诊断服务连接有点波动，请稍后重新提交一次。",
-      errorType: "network_fetch_failed",
-      retryAttempted: false
-    };
-  }
-
-  if (timeoutError) {
-    return {
-      message: "诊断报告生成较慢，请稍后重新提交一次。",
-      errorType: "timeout_error",
       retryAttempted: false
     };
   }
