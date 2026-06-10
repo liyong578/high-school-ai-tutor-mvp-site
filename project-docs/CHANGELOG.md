@@ -10,6 +10,18 @@
 - 影响范围
 - 相关 commit
 
+## 2026-06 诊断模型备用通道
+
+变更类型：稳定性优化 / 模型通道容灾
+
+变更内容：新增诊断模型备用通道配置，支持 `DIAGNOSIS_FALLBACK_MODEL`、`DIAGNOSIS_FALLBACK_BASE_URL`、`DIAGNOSIS_FALLBACK_API_KEY`。当主诊断模型或主 Base URL 返回 502/503/504、超时或网络失败时，系统会自动尝试备用诊断模型。备用 Base URL 和备用 API Key 未配置时分别复用 BestOpenAPI 主配置。
+
+切换规则：仅对上游过载、网关错误、超时和网络失败切换；400、401/403、404 和 JSON 解析失败不切换。
+
+影响范围：主错题诊断 `/api/diagnose` 和 BestOpenAPI provider。学生端不展示模型、通道、状态码或上游错误，只显示正常报告或“AI 服务繁忙，请稍后重试。”
+
+相关 commit：add diagnosis fallback model on upstream overload
+
 ## 2026-06 高中年级策略适配
 
 变更类型：产品范围扩展 / Prompt 策略适配
