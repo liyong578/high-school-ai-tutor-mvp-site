@@ -8,6 +8,7 @@ export type DiagnosisInput = {
   question: string;
   studentAnswer?: string;
   stuckPoint?: string;
+  diagramDescription?: string;
 };
 
 export type ChoiceAnswer = {
@@ -51,6 +52,7 @@ export type PracticeSummary = {
 
 export type StudyReport = {
   grade?: Grade;
+  diagramDescription?: string;
   topicCard: {
     subject: "物理" | "化学";
     chapter: string;
