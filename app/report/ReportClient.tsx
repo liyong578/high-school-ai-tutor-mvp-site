@@ -320,11 +320,9 @@ function ChoiceAnswerCard({ choiceAnswer }: { choiceAnswer: ChoiceAnswer }) {
         <p>先看正确选项，再看每个选项为什么对或错。</p>
       </div>
       <div className="lh-choice-answer compact">
-        <div>
-          <span>正确选项</span>
-          <strong>{choiceAnswer.correctOption}</strong>
-        </div>
-        <p><FormulaRenderer text={choiceAnswer.correctContent || "不确定"} /></p>
+        <span>正确选项</span>
+        <strong>{choiceAnswer.correctOption}</strong>
+        <p><FormulaRenderer inline text={choiceAnswer.correctContent || "不确定"} /></p>
       </div>
       <p className="lh-choice-reason"><strong>为什么选它：</strong><FormulaRenderer inline text={choiceAnswer.reason} /></p>
       <div className="lh-option-grid wide">
