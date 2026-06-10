@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     const formData = await request.formData();
     const file = formData.get("image");
     const recognitionMode = String(formData.get("recognitionMode") || "auto");
-    const forceVision = recognitionMode === "vision";
+    const forceVision = recognitionMode === "vision" || recognitionMode === "enhance";
     const hasImage = file instanceof File;
 
     console.info("[OCR] image received:", hasImage ? "yes" : "no");
@@ -51,6 +51,7 @@ export async function POST(request: Request) {
     console.info("[OCR] TENCENT_OCR_REGION:", process.env.TENCENT_OCR_REGION || "ap-guangzhou");
     console.info("[OCR] OCR_FALLBACK_PROVIDER:", process.env.OCR_FALLBACK_PROVIDER || "not configured");
     console.info("[OCR] BESTOPENAPI_VISION_MODEL:", process.env.BESTOPENAPI_VISION_MODEL || "not configured");
+    console.info("[OCR] DIAGRAM_VISION_MODEL:", process.env.DIAGRAM_VISION_MODEL || "not configured");
     console.info("[OCR] authorized phone:", maskPhone(session.phone));
 
     if (!SUPPORTED_IMAGE_TYPES.has(file.type)) {
@@ -75,9 +76,12 @@ export async function POST(request: Request) {
 
     const result = await recognizeQuestionImage(
       { imageDataUrl, mimeType: file.type, imageByteSize: file.size },
-      { forceVision }
+      { forceVision, enhanceDiagram: recognitionMode === "enhance" }
     );
     const totalDurationMs = Date.now() - requestStartedAt;
+    const diagramDescription = extractDiagramDescription(result.extractedText || "");
+    const hasDiagramSuspected = recognitionMode === "auto" ? shouldSuggestDiagramEnhancement(result.extractedText || "") : false;
+    const enhancedText = recognitionMode === "enhance" ? result.extractedText : undefined;
 
     console.info(`[OCR] tencentDurationMs=${result.tencentDurationMs || 0}`);
     console.info(`[OCR] tencentTextLength=${result.tencentTextLength || 0}`);
@@ -86,6 +90,10 @@ export async function POST(request: Request) {
     console.info(`[OCR] bestopenapiDurationMs=${result.bestopenapiDurationMs || 0}`);
     console.info(`[OCR] fallbackUsed=${result.fallbackUsed ? "true" : "false"}`);
     console.info(`[OCR] fallbackReason=${result.fallbackReason || "none"}`);
+    console.info(`[OCR] hasDiagramSuspected=${hasDiagramSuspected ? "true" : "false"}`);
+    console.info(`[OCR] enhanceTriggered=${recognitionMode === "enhance" ? "true" : "false"}`);
+    console.info(`[OCR] diagramDescriptionLength=${diagramDescription.length}`);
+    console.info(`[OCR] enhanceDurationMs=${recognitionMode === "enhance" ? totalDurationMs : 0}`);
     console.info(`[OCR] totalDurationMs=${totalDurationMs}`);
 
     if (!result.success) {
@@ -105,7 +113,9 @@ export async function POST(request: Request) {
           tencentTextLength: result.tencentTextLength || 0,
           hasOptions: result.hasOptions || false,
           isGoodEnough: result.isGoodEnough || false,
-          quality: result.quality || "poor"
+          quality: result.quality || "poor",
+          hasDiagramSuspected: false,
+          diagramDescription: ""
         },
         { status: 400 }
       );
@@ -117,6 +127,10 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       extractedText: result.extractedText,
+      enhancedText,
+      diagramDescription,
+      hasDiagramSuspected,
+      userMessage: recognitionMode === "enhance" ? "图形内容已补充，请检查是否完整。" : undefined,
       subjectGuess: result.subjectGuess || "unknown",
       provider: result.provider,
       model: result.model,
@@ -142,6 +156,25 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+}
+
+function shouldSuggestDiagramEnhancement(text: string) {
+  const normalized = text.trim();
+  if (!normalized) return false;
+  const lines = normalized.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const singleCharLines = lines.filter((line) => /^[A-Da-d0-9nNvVxXyYoO]$/.test(line)).length;
+  const singleCharRatio = lines.length > 0 ? singleCharLines / lines.length : 0;
+  const diagramKeyword = /图|图像|曲线|坐标|关系|函数|变化|电路图|装置图|受力图|如图|下图|A、B、C、D\s*图像|A\/B\/C\/D\s*图像/i.test(normalized);
+  const scatteredOptions = /A[\s\S]{0,8}B[\s\S]{0,8}C[\s\S]{0,8}D/.test(normalized) && !/A[.．、:：)）]\s*[\u4e00-\u9fa5A-Za-z]{3,}/.test(normalized);
+  const manyAxisMarks = (normalized.match(/\b[01-9nNvVxXyY]\b/g) || []).length >= 8;
+  return diagramKeyword || singleCharLines >= 6 || singleCharRatio >= 0.28 || scatteredOptions || manyAxisMarks;
+}
+
+function extractDiagramDescription(text: string) {
+  const match = text.match(/(?:图形信息|图示\/实验装置说明|图示说明|实验装置说明)[:：]\s*([\s\S]*?)(?:\n\s*(?:看不清内容|题目内容|选项)[:：]|$)/);
+  const value = match?.[1]?.trim() || "";
+  if (!value || value === "无") return "";
+  return value;
 }
 
 function maskPhone(phone: string) {
