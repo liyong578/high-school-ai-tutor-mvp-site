@@ -29,6 +29,7 @@ const defaultPracticeState: PracticeState = {
 export default function ReportClient() {
   const [report, setReport] = useState<StudyReport | null>(null);
   const [originalQuestion, setOriginalQuestion] = useState("");
+  const [originalImagePreview, setOriginalImagePreview] = useState("");
   const [practiceQuestions, setPracticeQuestions] = useState<PracticeQuestion[]>([]);
   const [practiceStates, setPracticeStates] = useState<Record<string, PracticeState>>({});
   const [practiceLoading, setPracticeLoading] = useState(false);
@@ -37,10 +38,17 @@ export default function ReportClient() {
   useEffect(() => {
     const stored = sessionStorage.getItem("latestStudyReport");
     const storedQuestion = sessionStorage.getItem("latestQuestionText") || "";
+    const storedDiagramDescription = sessionStorage.getItem("latestDiagramDescription") || "";
+    const storedImagePreview = sessionStorage.getItem("latestQuestionImageDataUrl") || "";
     const parsedReport = stored ? JSON.parse(stored) as StudyReport : mockReport("physics", "不确定");
-    const initialReport = { ...parsedReport, grade: normalizeGrade(parsedReport.grade) };
+    const initialReport = {
+      ...parsedReport,
+      grade: normalizeGrade(parsedReport.grade),
+      diagramDescription: parsedReport.diagramDescription || storedDiagramDescription
+    };
     setReport(initialReport);
     setOriginalQuestion(storedQuestion);
+    setOriginalImagePreview(storedImagePreview);
 
     const cacheKey = buildPracticeCacheKey(storedQuestion, initialReport);
     const cached = sessionStorage.getItem(cacheKey);
@@ -61,6 +69,7 @@ export default function ReportClient() {
 
   const currentReport = report;
   const reportGrade = normalizeGrade(currentReport?.grade);
+  const diagramDescription = currentReport?.diagramDescription?.trim() || "";
   const practiceCacheKey = useMemo(() => (currentReport ? buildPracticeCacheKey(originalQuestion, currentReport) : ""), [originalQuestion, currentReport]);
 
   if (!currentReport) {
@@ -102,6 +111,7 @@ export default function ReportClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           originalQuestion,
+          diagramDescription: currentReport.diagramDescription || "",
           grade: reportGrade,
           subject: currentReport.topicCard.subject === "化学" ? "chemistry" : "physics",
           chapter: currentReport.topicCard.chapter,
@@ -193,6 +203,25 @@ export default function ReportClient() {
           {isChoiceAnswerVisible(currentReport.choiceAnswer)
             ? <ChoiceAnswerCard choiceAnswer={currentReport.choiceAnswer} />
             : <ReferenceAnswerCard report={currentReport} />}
+
+          {originalImagePreview || diagramDescription ? (
+            <section className="lh-card lh-diagram-card">
+              <div className="lh-section-head compact">
+                <h2>图形信息</h2>
+                <p>保留原题图片和文字化图形描述，方便对照理解。</p>
+              </div>
+              {originalImagePreview ? (
+                <div className="lh-diagram-preview">
+                  <img alt="原题图片预览" src={originalImagePreview} />
+                </div>
+              ) : null}
+              {diagramDescription ? (
+                <div className="lh-compact-text">
+                  <FormulaRenderer text={diagramDescription} />
+                </div>
+              ) : null}
+            </section>
+          ) : null}
 
           <section className="lh-card lh-report-main-card">
             <div className="lh-section-head compact">
@@ -453,7 +482,7 @@ function findStepContent(report: StudyReport, keywords: string[]) {
 }
 
 function buildPracticeCacheKey(question: string, report: StudyReport) {
-  const source = [normalizeGrade(report.grade), question, report.topicCard.subject, report.topicCard.chapter, report.topicCard.knowledgePoints.join("、"), report.errorDiagnosis.tags.join("、")].join("|");
+  const source = [normalizeGrade(report.grade), question, report.diagramDescription || "", report.topicCard.subject, report.topicCard.chapter, report.topicCard.knowledgePoints.join("、"), report.errorDiagnosis.tags.join("、")].join("|");
   return `practiceQuestions:${hashString(source)}`;
 }
 
