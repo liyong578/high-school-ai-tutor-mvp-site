@@ -7,6 +7,8 @@ import type { Grade } from "@/lib/types";
 
 export const runtime = "nodejs";
 
+const STUDENT_AI_BUSY_MESSAGE = "AI 服务繁忙，请稍后重试。";
+
 export async function POST(request: Request) {
   const startedAt = Date.now();
 
@@ -80,74 +82,29 @@ function classifyDiagnoseError(error: unknown) {
   if (error instanceof FetchWithRetryError) {
     const retryAttempted = error.attempts.some((attempt) => attempt.attempt > 1);
 
-    if (error.errorType === "network_fetch_failed" || error.errorType === "timeout_error") {
-      return {
-        message: "AI 服务繁忙，请稍后重试。",
-        errorType: "ai_service_busy",
-        retryAttempted
-      };
-    }
-
-    if (error.status === 502 || error.status === 503 || error.status === 504 || error.status === 429) {
-      return {
-        message: "AI 服务繁忙，请稍后重试。",
-        errorType: "ai_service_busy",
-        retryAttempted
-      };
-    }
-
-    if (error.status === 404) {
-      return {
-        message: "诊断服务暂时不可用，请稍后再试。",
-        errorType: "invalid_base_url",
-        retryAttempted
-      };
-    }
-
-    if (error.errorType === "auth_error") {
-      return {
-        message: "诊断服务暂时不可用，请联系老师或管理员处理。",
-        errorType: "auth_error",
-        retryAttempted
-      };
-    }
-  }
-
-  const rawMessage = error instanceof Error ? error.message : "错题诊断失败，请稍后重试";
-  const isConfigError = rawMessage.startsWith("缺少 ");
-  const busyError = /AI_SERVICE_BUSY|\b(429|502|503|504)\b|too many requests|bad gateway|service unavailable|gateway timeout/i.test(rawMessage);
-  const networkError = /fetch failed|network|dns|tls|certificate|connection|econn|enotfound|etimedout/i.test(rawMessage);
-  const timeoutError = /timeout|aborted/i.test(rawMessage);
-  const formatError = /json|格式|解析|parse|整理|DIAGNOSE_RESPONSE_JSON_ERROR|DIAGNOSE_EMPTY_CONTENT|DIAGNOSE_REPORT_FORMAT_ERROR/i.test(rawMessage);
-  const technicalError = /bestopenapi|openai|api\b|vercel|base_url|model|key|上游|provider|authorization|bearer|DIAGNOSE_/i.test(rawMessage);
-
-  if (busyError || networkError || timeoutError) {
     return {
-      message: "AI 服务繁忙，请稍后重试。",
+      message: STUDENT_AI_BUSY_MESSAGE,
       errorType: "ai_service_busy",
-      retryAttempted: false
+      retryAttempted
     };
   }
 
-  if (formatError) {
-    return {
-      message: "报告内容没有整理完整，请重新提交一次。",
-      errorType: "report_format_error",
-      retryAttempted: false
-    };
-  }
+  const rawMessage = error instanceof Error ? error.message : "";
+  const isConfigError = rawMessage.startsWith("缺少 ");
+  const formatError = /json|格式|解析|parse|整理|DIAGNOSE_RESPONSE_JSON_ERROR|DIAGNOSE_EMPTY_CONTENT|DIAGNOSE_REPORT_FORMAT_ERROR/i.test(rawMessage);
+  const technicalError = /bestopenapi|openai|deepseek|newapi|api\b|vercel|base_url|model|key|上游|provider|authorization|bearer|fallback|503|502|504|DIAGNOSE_/i.test(rawMessage);
 
-  if (isConfigError || technicalError) {
+  if (isConfigError || formatError || technicalError || rawMessage) {
     return {
-      message: isConfigError ? "诊断服务暂时不可用，请联系老师或管理员处理。" : "诊断服务暂时不稳定，请稍后重新提交一次。",
-      errorType: isConfigError ? "missing_env" : "upstream_error",
+      message: STUDENT_AI_BUSY_MESSAGE,
+      errorType: isConfigError ? "service_unavailable" : "ai_service_busy",
       retryAttempted: false
     };
   }
 
   return {
-    message: rawMessage || "错题诊断暂时没有成功，请稍后重新提交一次。",
-    errorType: "unknown_error",
+    message: STUDENT_AI_BUSY_MESSAGE,
+    errorType: "ai_service_busy",
     retryAttempted: false
   };
 }
