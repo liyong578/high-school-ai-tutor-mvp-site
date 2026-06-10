@@ -22,6 +22,8 @@ type GeneratePracticeResult = {
   modelCallMs: number;
 };
 
+const STUDENT_AI_BUSY_MESSAGE = "AI 服务繁忙，请稍后重试。";
+
 export async function generatePracticeQuestions(input: GeneratePracticeInput): Promise<GeneratePracticeResult> {
   const startedAt = Date.now();
   const provider = (process.env.AI_PROVIDER || "mock").toLowerCase();
@@ -200,8 +202,10 @@ function buildChatCompletionsUrl(baseUrl: string) {
 
 export function classifyPracticeGenerateError(error: unknown) {
   if (error instanceof FetchWithRetryError) {
-    if (error.errorType === "network_fetch_failed") return "同类题生成服务连接波动，请稍后再试。";
-    if (error.errorType === "timeout_error") return "同类题生成响应较慢，请稍后再试。";
+    return STUDENT_AI_BUSY_MESSAGE;
   }
-  return error instanceof Error ? error.message : "同类题生成失败，请稍后再试。";
+
+  const rawMessage = error instanceof Error ? error.message : "";
+  console.warn("[Practice Generate API] student-safe error returned. Raw error kept in server logs only:", rawMessage);
+  return STUDENT_AI_BUSY_MESSAGE;
 }
