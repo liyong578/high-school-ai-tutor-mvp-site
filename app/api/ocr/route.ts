@@ -7,6 +7,35 @@ export const runtime = "nodejs";
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const SUPPORTED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const OCR_FAILURE_MESSAGE = "图片识别失败，请重新上传清晰图片，或手动输入题目文字。";
+const DIAGRAM_SYSTEM_PROMPT = `你是一个高中物理和化学图形题识别助手。
+你的任务不是解题，而是补充识别图片中的图形、坐标图、曲线图、电路图、实验装置图、几何图或选项图。
+请保留题干文字，重点描述图形信息。
+如果是 A/B/C/D 图像选项，请逐项描述坐标轴含义、曲线趋势、起点终点、平台段、上升下降关系。
+不要直接给答案。
+不要进行解题。
+不要生成诊断报告。`;
+const DIAGRAM_USER_PROMPT = `请补充识别这张高中物理/化学题图片中的图形信息。
+要求：
+1. 保留题干文字。
+2. 描述图形选项，不要求重新画图。
+3. 对 A/B/C/D 图像选项逐项描述趋势。
+4. 对坐标轴含义、曲线变化趋势、实验装置或电路结构进行文字描述。
+5. 不要直接解题，不要给答案，不要生成诊断报告。
+
+请按格式输出：
+题目：
+……
+
+图形信息：
+A：……
+B：……
+C：……
+D：……
+
+看不清内容：
+无 / ……`;
+
+type OcrLikeResult = Awaited<ReturnType<typeof recognizeQuestionImage>>;
 
 export async function POST(request: Request) {
   const requestStartedAt = Date.now();
@@ -24,7 +53,8 @@ export async function POST(request: Request) {
     const formData = await request.formData();
     const file = formData.get("image");
     const recognitionMode = String(formData.get("recognitionMode") || "auto");
-    const forceVision = recognitionMode === "vision" || recognitionMode === "enhance";
+    const forceVision = recognitionMode === "vision";
+    const enhanceTriggered = recognitionMode === "enhance";
     const hasImage = file instanceof File;
 
     console.info("[OCR] image received:", hasImage ? "yes" : "no");
@@ -40,7 +70,7 @@ export async function POST(request: Request) {
 
     const configuredProvider = (process.env.OCR_PROVIDER || "tencent").trim();
     const normalizedProvider = configuredProvider.toLowerCase();
-    const activeProvider = forceVision ? "bestopenapi" : normalizedProvider === "tencent" ? "tencent" : normalizedProvider === "bestopenapi" ? "bestopenapi" : "none";
+    const activeProvider = forceVision || enhanceTriggered ? "bestopenapi" : normalizedProvider === "tencent" ? "tencent" : normalizedProvider === "bestopenapi" ? "bestopenapi" : "none";
     const tencentConfigured = Boolean(process.env.TENCENT_SECRET_ID?.trim() && process.env.TENCENT_SECRET_KEY?.trim());
 
     console.info("[OCR] image mime type:", file.type || "unknown");
@@ -74,14 +104,16 @@ export async function POST(request: Request) {
     const imageDataUrl = `data:${file.type};base64,${bytes.toString("base64")}`;
     console.info("[OCR] base64 data url length:", imageDataUrl.length);
 
-    const result = await recognizeQuestionImage(
-      { imageDataUrl, mimeType: file.type, imageByteSize: file.size },
-      { forceVision, enhanceDiagram: recognitionMode === "enhance" }
-    );
+    const result = enhanceTriggered
+      ? await enhanceDiagramImage(imageDataUrl, requestStartedAt)
+      : await recognizeQuestionImage(
+        { imageDataUrl, mimeType: file.type, imageByteSize: file.size },
+        { forceVision }
+      );
     const totalDurationMs = Date.now() - requestStartedAt;
     const diagramDescription = extractDiagramDescription(result.extractedText || "");
     const hasDiagramSuspected = recognitionMode === "auto" ? shouldSuggestDiagramEnhancement(result.extractedText || "") : false;
-    const enhancedText = recognitionMode === "enhance" ? result.extractedText : undefined;
+    const enhancedText = enhanceTriggered ? result.extractedText : undefined;
 
     console.info(`[OCR] tencentDurationMs=${result.tencentDurationMs || 0}`);
     console.info(`[OCR] tencentTextLength=${result.tencentTextLength || 0}`);
@@ -91,9 +123,9 @@ export async function POST(request: Request) {
     console.info(`[OCR] fallbackUsed=${result.fallbackUsed ? "true" : "false"}`);
     console.info(`[OCR] fallbackReason=${result.fallbackReason || "none"}`);
     console.info(`[OCR] hasDiagramSuspected=${hasDiagramSuspected ? "true" : "false"}`);
-    console.info(`[OCR] enhanceTriggered=${recognitionMode === "enhance" ? "true" : "false"}`);
+    console.info(`[OCR] enhanceTriggered=${enhanceTriggered ? "true" : "false"}`);
     console.info(`[OCR] diagramDescriptionLength=${diagramDescription.length}`);
-    console.info(`[OCR] enhanceDurationMs=${recognitionMode === "enhance" ? totalDurationMs : 0}`);
+    console.info(`[OCR] enhanceDurationMs=${enhanceTriggered ? totalDurationMs : 0}`);
     console.info(`[OCR] totalDurationMs=${totalDurationMs}`);
 
     if (!result.success) {
@@ -130,7 +162,7 @@ export async function POST(request: Request) {
       enhancedText,
       diagramDescription,
       hasDiagramSuspected,
-      userMessage: recognitionMode === "enhance" ? "图形内容已补充，请检查是否完整。" : undefined,
+      userMessage: enhanceTriggered ? "图形内容已补充，请检查是否完整。" : undefined,
       subjectGuess: result.subjectGuess || "unknown",
       provider: result.provider,
       model: result.model,
@@ -158,6 +190,116 @@ export async function POST(request: Request) {
   }
 }
 
+async function enhanceDiagramImage(imageDataUrl: string, startedAt: number): Promise<OcrLikeResult> {
+  const apiKey = process.env.BESTOPENAPI_API_KEY;
+  const baseUrl = process.env.BESTOPENAPI_BASE_URL;
+  const model = process.env.BESTOPENAPI_VISION_MODEL || process.env.DIAGRAM_VISION_MODEL;
+  const bestStartedAt = Date.now();
+
+  console.info("[OCR Diagram] model:", model || "not configured");
+
+  if (!apiKey || !baseUrl || !model) {
+    return {
+      success: false,
+      extractedText: "",
+      subjectGuess: "unknown",
+      provider: "bestopenapi",
+      activeProvider: "bestopenapi",
+      model,
+      message: OCR_FAILURE_MESSAGE,
+      errorType: "missing_env",
+      fallbackUsed: false,
+      fallbackReason: "diagram_model_missing_env",
+      durationMs: Date.now() - startedAt,
+      bestopenapiDurationMs: Date.now() - bestStartedAt,
+      quality: "poor",
+      isGoodEnough: false
+    };
+  }
+
+  try {
+    const response = await fetch(buildBestOpenApiUrl(baseUrl), {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: DIAGRAM_SYSTEM_PROMPT },
+          {
+            role: "user",
+            content: [
+              { type: "text", text: DIAGRAM_USER_PROMPT },
+              { type: "image_url", image_url: { url: imageDataUrl } }
+            ]
+          }
+        ]
+      })
+    });
+    const responseText = await response.text();
+    const bestopenapiDurationMs = Date.now() - bestStartedAt;
+    console.info("[OCR Diagram] upstream status:", response.status);
+    console.info("[OCR Diagram] duration ms:", bestopenapiDurationMs);
+    console.info("[OCR Diagram] upstream response text:", sanitizeLogText(responseText).slice(0, 1000));
+
+    if (!response.ok) {
+      return {
+        success: false,
+        extractedText: "",
+        subjectGuess: "unknown",
+        provider: "bestopenapi",
+        activeProvider: "bestopenapi",
+        model,
+        message: OCR_FAILURE_MESSAGE,
+        errorType: "upstream_status_error",
+        fallbackUsed: false,
+        fallbackReason: "diagram_upstream_failed",
+        durationMs: Date.now() - startedAt,
+        bestopenapiDurationMs,
+        quality: "poor",
+        isGoodEnough: false
+      };
+    }
+
+    const extractedText = normalizeEnhanceText(extractAssistantContent(responseText));
+    return {
+      success: Boolean(extractedText),
+      extractedText,
+      subjectGuess: guessSubject(extractedText),
+      provider: "bestopenapi",
+      activeProvider: "bestopenapi",
+      model,
+      fallbackUsed: false,
+      fallbackReason: "diagram_enhance",
+      durationMs: Date.now() - startedAt,
+      bestopenapiDurationMs,
+      quality: extractedText ? "good" : "poor",
+      isGoodEnough: Boolean(extractedText)
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("[OCR Diagram] request error:", sanitizeLogText(message));
+    return {
+      success: false,
+      extractedText: "",
+      subjectGuess: "unknown",
+      provider: "bestopenapi",
+      activeProvider: "bestopenapi",
+      model,
+      message: OCR_FAILURE_MESSAGE,
+      errorType: "network_fetch_failed",
+      fallbackUsed: false,
+      fallbackReason: "diagram_network_failed",
+      durationMs: Date.now() - startedAt,
+      bestopenapiDurationMs: Date.now() - bestStartedAt,
+      quality: "poor",
+      isGoodEnough: false
+    };
+  }
+}
+
 function shouldSuggestDiagramEnhancement(text: string) {
   const normalized = text.trim();
   if (!normalized) return false;
@@ -166,7 +308,7 @@ function shouldSuggestDiagramEnhancement(text: string) {
   const singleCharRatio = lines.length > 0 ? singleCharLines / lines.length : 0;
   const diagramKeyword = /图|图像|曲线|坐标|关系|函数|变化|电路图|装置图|受力图|如图|下图|A、B、C、D\s*图像|A\/B\/C\/D\s*图像/i.test(normalized);
   const scatteredOptions = /A[\s\S]{0,8}B[\s\S]{0,8}C[\s\S]{0,8}D/.test(normalized) && !/A[.．、:：)）]\s*[\u4e00-\u9fa5A-Za-z]{3,}/.test(normalized);
-  const manyAxisMarks = (normalized.match(/\b[01-9nNvVxXyY]\b/g) || []).length >= 8;
+  const manyAxisMarks = (normalized.match(/\b[01-9nNvVxXyY]，?\b/g) || []).length >= 8;
   return diagramKeyword || singleCharLines >= 6 || singleCharRatio >= 0.28 || scatteredOptions || manyAxisMarks;
 }
 
@@ -175,6 +317,47 @@ function extractDiagramDescription(text: string) {
   const value = match?.[1]?.trim() || "";
   if (!value || value === "无") return "";
   return value;
+}
+
+function normalizeEnhanceText(text: string) {
+  return text.replace(/^```(?:txt|text|markdown)?/i, "").replace(/```$/i, "").trim();
+}
+
+function extractAssistantContent(responseText: string) {
+  try {
+    const data = JSON.parse(responseText) as { choices?: Array<{ message?: { content?: unknown }; text?: unknown }> };
+    const content = data.choices?.[0]?.message?.content;
+    const text = data.choices?.[0]?.text;
+    if (typeof content === "string") return content;
+    if (Array.isArray(content)) {
+      return content.map((part) => {
+        if (typeof part === "string") return part;
+        if (part && typeof part === "object" && "text" in part && typeof part.text === "string") return part.text;
+        return "";
+      }).filter(Boolean).join("\n");
+    }
+    if (typeof text === "string") return text;
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+function buildBestOpenApiUrl(baseUrl: string) {
+  const normalized = baseUrl.trim().replace(/\/+$/, "");
+  if (/\/chat\/completions(?:\?.*)?$/i.test(normalized) || /\/chat\/completions\b/i.test(normalized)) return normalized;
+  if (/\/v1$/i.test(normalized)) return `${normalized}/chat/completions`;
+  return `${normalized}/v1/chat/completions`;
+}
+
+function guessSubject(text: string) {
+  if (/电场|磁场|受力|速度|加速度|动量|电路|牛顿|机械能|电势|洛伦兹力/.test(text)) return "physics" as const;
+  if (/化学|反应|离子|电极|氧化|还原|平衡|溶液|方程式|实验现象|mol|浓度|CO2|KOH|Ca\(OH\)2/.test(text)) return "chemistry" as const;
+  return "unknown" as const;
+}
+
+function sanitizeLogText(text: string) {
+  return text.replace(/sk-[A-Za-z0-9_-]+/g, "sk-***").replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer ***");
 }
 
 function maskPhone(phone: string) {
