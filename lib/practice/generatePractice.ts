@@ -1,7 +1,8 @@
 import { mockReport } from "@/lib/mockReport";
+import { callDiagnosisChatCompletion } from "@/lib/model/diagnosisChat";
 import { normalizePracticeQuestions } from "@/lib/model/reportPrompt";
 import type { Grade, PracticeQuestion, Subject } from "@/lib/types";
-import { FetchWithRetryError, fetchWithRetry } from "@/lib/utils/fetchWithRetry";
+import { FetchWithRetryError } from "@/lib/utils/fetchWithRetry";
 
 type GeneratePracticeInput = {
   originalQuestion: string;
@@ -36,59 +37,34 @@ export async function generatePracticeQuestions(input: GeneratePracticeInput): P
     };
   }
 
-  return generateWithBestOpenApi(input, startedAt);
+  return generateWithUnifiedDiagnosisAi(input, startedAt);
 }
 
-async function generateWithBestOpenApi(input: GeneratePracticeInput, startedAt: number): Promise<GeneratePracticeResult> {
-  const apiKey = process.env.BESTOPENAPI_API_KEY;
-  const baseUrl = process.env.BESTOPENAPI_BASE_URL;
-  const model = process.env.PRACTICE_MODEL || process.env.BESTOPENAPI_MODEL || "deepseek-v3.2";
-
-  if (!apiKey) throw new Error("缺少 BESTOPENAPI_API_KEY。请在 Vercel 环境变量中配置。");
-  if (!baseUrl) throw new Error("缺少 BESTOPENAPI_BASE_URL。请在 Vercel 环境变量中配置。");
-
-  const requestUrl = buildChatCompletionsUrl(baseUrl);
+async function generateWithUnifiedDiagnosisAi(input: GeneratePracticeInput, startedAt: number): Promise<GeneratePracticeResult> {
   const grade = normalizeGrade(input.grade);
-  const response = await fetchWithRetry(requestUrl, {
-    method: "POST",
+  const result = await callDiagnosisChatCompletion({
+    logPrefix: "[Practice Generate API]",
     timeoutMs: 30000,
     retries: 2,
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: "system", content: buildPracticeSystemPrompt(grade) },
-        { role: "user", content: buildPracticeUserPrompt({ ...input, grade }) }
-      ]
-    }),
-    onAttemptStart: (log) => {
-      console.info(`[Practice Generate API] attempt ${log.attempt}/${log.maxAttempts} start`);
-      console.info("[Practice Generate API] request url:", log.finalUrl);
-      console.info("[Practice Generate API] model:", model);
-      console.info("[Practice Generate API] grade:", grade);
-    },
-    onAttempt: (log) => {
-      console.info(`[Practice Generate API] attempt ${log.attempt}/${log.maxAttempts} result`);
-      console.info("[Practice Generate API] durationMs:", log.durationMs);
-      console.info("[Practice Generate API] status:", log.status || "none");
-      console.info("[Practice Generate API] errorType:", log.errorType || "none");
-      console.info("[Practice Generate API] willRetry:", log.willRetry ? "yes" : "no");
-    }
+    messages: [
+      { role: "system", content: buildPracticeSystemPrompt(grade) },
+      { role: "user", content: buildPracticeUserPrompt({ ...input, grade }) }
+    ]
   });
 
-  const responseText = await response.text();
-  if (!response.ok) {
-    throw new Error(`同类题生成失败：${response.status} ${responseText.slice(0, 200)}`);
+  console.info("[Practice Generate API] finalRoute:", result.route);
+  console.info("[Practice Generate API] fallbackUsed:", result.fallbackUsed);
+  console.info("[Practice Generate API] finalStatus:", result.status);
+
+  if (!result.ok) {
+    throw new Error(`PRACTICE_AI_SERVICE_BUSY:${result.status}`);
   }
 
-  const content = extractAssistantContent(responseText);
+  const content = extractAssistantContent(result.responseText);
   const rawQuestions = parseQuestionsFromText(content);
   return {
     questions: withDifficulty(normalizePracticeQuestions(rawQuestions, input.mistakeTags).slice(0, 3), rawQuestions, grade),
-    model,
+    model: result.model,
     modelCallMs: Date.now() - startedAt
   };
 }
@@ -191,13 +167,6 @@ function extractJsonObject(text: string) {
   const arrayEnd = candidate.lastIndexOf("]");
   if (arrayStart >= 0 && arrayEnd > arrayStart) return candidate.slice(arrayStart, arrayEnd + 1);
   return null;
-}
-
-function buildChatCompletionsUrl(baseUrl: string) {
-  const cleanBaseUrl = baseUrl.trim().replace(/\/+$/, "");
-  if (/\/chat\/completions(?:\?.*)?$/i.test(cleanBaseUrl) || /\/chat\/completions\b/i.test(cleanBaseUrl)) return cleanBaseUrl;
-  if (/\/v1$/i.test(cleanBaseUrl)) return `${cleanBaseUrl}/chat/completions`;
-  return `${cleanBaseUrl}/v1/chat/completions`;
 }
 
 export function classifyPracticeGenerateError(error: unknown) {
