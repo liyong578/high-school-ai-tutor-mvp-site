@@ -141,6 +141,11 @@ button { border: 0; }
 .lh-step-list li > span { align-items: center; background: #eaf3ff; border-radius: 8px; color: var(--blue); display: inline-flex; font-weight: 900; height: 34px; justify-content: center; width: 34px; }
 .lh-practice-cards { display: grid; gap: 14px; }
 .lh-practice-item-card { background: #fbfdff; border: 1px solid #e4eefb; border-radius: 8px; padding: 16px; }
+.lh-practice-input-grid { display: grid; gap: 8px; }
+.lh-practice-input-grid .field { gap: 6px; margin-bottom: 6px; }
+.lh-practice-input-grid .field:last-child { margin-bottom: 0; }
+.lh-practice-input-grid .input { min-height: 42px; }
+.lh-practice-input-grid .textarea.compact { min-height: 86px; }
 .lh-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .lh-solution-box { background: #ecfdf5; border: 1px solid #bbf7d0; border-radius: 8px; color: #064e3b; line-height: 1.7; margin-top: 12px; padding: 12px; }
 .lh-parent-lines { display: grid; gap: 10px; margin: 14px 0; }
