@@ -1,0 +1,33 @@
+.reportShell :global(.lh-practice-topline.compact) {
+  grid-template-columns: 38px minmax(0, 1fr) max-content;
+  align-items: start;
+  column-gap: 10px;
+  row-gap: 6px;
+}
+
+.reportShell :global(.lh-practice-topline.compact .lh-level-pill) {
+  align-self: start;
+  justify-self: end;
+  white-space: nowrap;
+  min-width: max-content;
+  line-height: 1;
+  padding: 7px 10px;
+}
+
+@media (max-width: 760px) {
+  .reportShell :global(.lh-practice-topline.compact) {
+    grid-template-columns: 34px minmax(0, 1fr) max-content;
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .reportShell :global(.lh-practice-topline.compact .lh-row-icon) {
+    height: 34px;
+    width: 34px;
+  }
+
+  .reportShell :global(.lh-practice-topline.compact .lh-level-pill) {
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+}
