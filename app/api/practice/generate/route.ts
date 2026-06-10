@@ -20,8 +20,9 @@ export async function POST(request: Request) {
     const body = await request.json();
     const subject = normalizeSubject(body.subject);
     const grade = normalizeGrade(body.grade);
+    const diagramDescription = safeString(body.diagramDescription);
     const result = await generatePracticeQuestions({
-      originalQuestion: safeString(body.originalQuestion),
+      originalQuestion: mergeQuestionWithDiagramDescription(safeString(body.originalQuestion), diagramDescription),
       subject,
       grade,
       chapter: safeString(body.chapter),
@@ -30,11 +31,13 @@ export async function POST(request: Request) {
       mistakeTags: Array.isArray(body.mistakeTags) ? body.mistakeTags.map(String).filter(Boolean) : [],
       mistakeReason: safeString(body.mistakeReason),
       correctAnswer: safeString(body.correctAnswer),
-      reportSummary: safeString(body.reportSummary)
+      reportSummary: safeString(body.reportSummary),
+      diagramDescription
     });
 
     const totalMs = Date.now() - startedAt;
     console.info("[Practice Generate API] grade:", grade);
+    console.info("[Practice Generate API] diagramDescriptionLength:", diagramDescription.length);
     console.info("[Practice Generate API] practiceModelCallMs:", result.modelCallMs);
     console.info("[Practice Generate API] practiceTotalMs:", totalMs);
     console.info("[Practice Generate API] model:", result.model);
@@ -67,4 +70,11 @@ function normalizeGrade(value: unknown): Grade {
 
 function safeString(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function mergeQuestionWithDiagramDescription(question: string, diagramDescription: string) {
+  if (!diagramDescription) return question;
+  if (question.includes(diagramDescription)) return question;
+
+  return `${question}\n\n图形信息：\n${diagramDescription}`;
 }
