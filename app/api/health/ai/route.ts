@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getDiagnosisHealthSnapshot } from "@/lib/model/providers/bestopenapi";
 import { FetchWithRetryError, fetchWithRetry } from "@/lib/utils/fetchWithRetry";
 
 export const runtime = "nodejs";
@@ -70,12 +71,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: "密码不正确。" }, { status: 401 });
     }
 
+    const diagnosisRouting = getDiagnosisHealthSnapshot();
     const envChecks = buildEnvChecks();
-    const urlCheck = checkBaseUrl(process.env.BESTOPENAPI_BASE_URL || "");
+    const primaryBaseUrl = process.env.DIAG_PRIMARY_BASE_URL || process.env.BESTOPENAPI_BASE_URL || "";
+    const primaryModel = process.env.DIAG_PRIMARY_MODEL || process.env.BESTOPENAPI_MODEL;
+    const urlCheck = checkBaseUrl(primaryBaseUrl);
     const textModel = await runChatHealthTest({
       name: "textModel",
       label: "文字模型连通性",
-      model: process.env.BESTOPENAPI_MODEL,
+      model: primaryModel,
       urlCheck,
       messages: [{ role: "user", content: "请只回复 OK" }]
     });
@@ -106,13 +110,14 @@ export async function POST(request: Request) {
       ]
     });
 
-    const recommendations = buildRecommendations([textModel, visionTextModel, visionImageInput], urlCheck);
+    const recommendations = buildRecommendations([textModel, visionTextModel, visionImageInput], urlCheck, diagnosisRouting);
 
     return NextResponse.json({
       success: true,
       generatedAt: new Date().toISOString(),
       envChecks,
       urlCheck,
+      diagnosisRouting,
       textModel,
       visionTextModel,
       visionImageInput,
@@ -131,6 +136,12 @@ export async function POST(request: Request) {
 function buildEnvChecks(): EnvCheck[] {
   return [
     { key: "AI_PROVIDER", label: "AI_PROVIDER", exists: Boolean(process.env.AI_PROVIDER) },
+    { key: "DIAG_PRIMARY_BASE_URL", label: "DIAG_PRIMARY_BASE_URL", exists: Boolean(process.env.DIAG_PRIMARY_BASE_URL) },
+    { key: "DIAG_PRIMARY_MODEL", label: "DIAG_PRIMARY_MODEL", exists: Boolean(process.env.DIAG_PRIMARY_MODEL) },
+    { key: "DIAG_PRIMARY_API_KEY", label: "DIAG_PRIMARY_API_KEY", exists: Boolean(process.env.DIAG_PRIMARY_API_KEY) },
+    { key: "DIAG_SECONDARY_BASE_URL", label: "DIAG_SECONDARY_BASE_URL", exists: Boolean(process.env.DIAG_SECONDARY_BASE_URL) },
+    { key: "DIAG_SECONDARY_MODEL", label: "DIAG_SECONDARY_MODEL", exists: Boolean(process.env.DIAG_SECONDARY_MODEL) },
+    { key: "DIAG_SECONDARY_API_KEY", label: "DIAG_SECONDARY_API_KEY", exists: Boolean(process.env.DIAG_SECONDARY_API_KEY) },
     { key: "BESTOPENAPI_BASE_URL", label: "BESTOPENAPI_BASE_URL", exists: Boolean(process.env.BESTOPENAPI_BASE_URL) },
     { key: "BESTOPENAPI_MODEL", label: "BESTOPENAPI_MODEL", exists: Boolean(process.env.BESTOPENAPI_MODEL) },
     { key: "BESTOPENAPI_API_KEY", label: "BESTOPENAPI_API_KEY", exists: Boolean(process.env.BESTOPENAPI_API_KEY) },
@@ -180,7 +191,7 @@ async function runChatHealthTest(input: {
   messages: Array<Record<string, unknown>>;
 }): Promise<HealthTest> {
   const provider = "bestopenapi";
-  const apiKey = process.env.BESTOPENAPI_API_KEY;
+  const apiKey = process.env.DIAG_PRIMARY_API_KEY || process.env.BESTOPENAPI_API_KEY;
   const startedAt = Date.now();
 
   if (!apiKey || !input.model) {
@@ -344,17 +355,19 @@ function buildSuggestion(errorType?: ErrorType, testName?: string) {
 
   if (errorType === "auth_error") return "API Key 或模型权限异常。";
   if (errorType === "model_not_found") return "Base URL 或模型名称可能不正确。";
-  if (errorType === "invalid_base_url") return "请检查 BESTOPENAPI_BASE_URL，建议使用 https://xxx/v1 或完整 /v1/chat/completions 地址。";
+  if (errorType === "invalid_base_url") return "请检查诊断 Base URL，建议使用 https://xxx/v1 或完整 /v1/chat/completions 地址。";
   if (errorType === "missing_env") return "请在 Vercel Production 环境变量中补齐对应配置，并重新部署。";
   if (errorType === "json_parse_error") return "请检查服务商是否返回 OpenAI-compatible JSON 格式。";
 
   return "请查看 Vercel Logs 中该检查项的详细日志。";
 }
 
-function buildRecommendations(tests: HealthTest[], urlCheck: UrlCheck) {
+function buildRecommendations(tests: HealthTest[], urlCheck: UrlCheck, diagnosisRouting: ReturnType<typeof getDiagnosisHealthSnapshot>) {
   const items = new Set<string>();
 
   if (!urlCheck.success) items.add(buildSuggestion("invalid_base_url"));
+  if (!diagnosisRouting.secondaryConfigured) items.add("尚未配置备用诊断模型；主通道过载时只能提示用户稍后重试。");
+  if (diagnosisRouting.circuitOpen) items.add("主诊断线路当前处于短时熔断状态，系统会优先使用备用诊断线路。熔断结束后会自动恢复检测主线路。");
 
   for (const test of tests) {
     if (!test.success) items.add(test.suggestion);
