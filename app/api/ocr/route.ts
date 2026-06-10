@@ -104,16 +104,46 @@ export async function POST(request: Request) {
     const imageDataUrl = `data:${file.type};base64,${bytes.toString("base64")}`;
     console.info("[OCR] base64 data url length:", imageDataUrl.length);
 
-    const result = enhanceTriggered
+    let result: OcrLikeResult = enhanceTriggered
       ? await enhanceDiagramImage(imageDataUrl, requestStartedAt)
       : await recognizeQuestionImage(
         { imageDataUrl, mimeType: file.type, imageByteSize: file.size },
         { forceVision }
       );
+
+    const initialTencentDurationMs = result.tencentDurationMs || 0;
+    const initialTencentTextLength = result.tencentTextLength || (result.extractedText || "").length;
+    const autoEnhanceReason = recognitionMode === "auto" && result.success
+      ? getAutoDiagramEnhanceReason(result.extractedText || "")
+      : "";
+    let autoEnhanceUsed = false;
+
+    console.info(`[OCR] autoDiagramEnhanceReason=${autoEnhanceReason || "none"}`);
+
+    if (autoEnhanceReason) {
+      console.info("[OCR] calling vision fallback");
+      const enhancedResult = await enhanceDiagramImage(imageDataUrl, requestStartedAt);
+      if (enhancedResult.success && enhancedResult.extractedText) {
+        autoEnhanceUsed = true;
+        result = {
+          ...enhancedResult,
+          fallbackUsed: true,
+          fallbackReason: `auto_diagram_enhance:${autoEnhanceReason}`,
+          tencentDurationMs: initialTencentDurationMs,
+          tencentTextLength: initialTencentTextLength,
+          hasOptions: true,
+          isGoodEnough: true,
+          quality: "good"
+        };
+      } else {
+        console.info("[OCR] diagram enhance failed, returning fast OCR text");
+      }
+    }
+
     const totalDurationMs = Date.now() - requestStartedAt;
     const diagramDescription = extractDiagramDescription(result.extractedText || "");
-    const hasDiagramSuspected = recognitionMode === "auto" ? shouldSuggestDiagramEnhancement(result.extractedText || "") : false;
-    const enhancedText = enhanceTriggered ? result.extractedText : undefined;
+    const hasDiagramSuspected = recognitionMode === "auto" && !autoEnhanceUsed ? shouldSuggestDiagramEnhancement(result.extractedText || "") : false;
+    const enhancedText = enhanceTriggered || autoEnhanceUsed ? result.extractedText : undefined;
 
     console.info(`[OCR] tencentDurationMs=${result.tencentDurationMs || 0}`);
     console.info(`[OCR] tencentTextLength=${result.tencentTextLength || 0}`);
@@ -124,8 +154,9 @@ export async function POST(request: Request) {
     console.info(`[OCR] fallbackReason=${result.fallbackReason || "none"}`);
     console.info(`[OCR] hasDiagramSuspected=${hasDiagramSuspected ? "true" : "false"}`);
     console.info(`[OCR] enhanceTriggered=${enhanceTriggered ? "true" : "false"}`);
+    console.info(`[OCR] autoEnhanceUsed=${autoEnhanceUsed ? "true" : "false"}`);
     console.info(`[OCR] diagramDescriptionLength=${diagramDescription.length}`);
-    console.info(`[OCR] enhanceDurationMs=${enhanceTriggered ? totalDurationMs : 0}`);
+    console.info(`[OCR] enhanceDurationMs=${enhanceTriggered || autoEnhanceUsed ? totalDurationMs : 0}`);
     console.info(`[OCR] totalDurationMs=${totalDurationMs}`);
 
     if (!result.success) {
@@ -162,7 +193,7 @@ export async function POST(request: Request) {
       enhancedText,
       diagramDescription,
       hasDiagramSuspected,
-      userMessage: enhanceTriggered ? "图形内容已补充，请检查是否完整。" : undefined,
+      userMessage: enhanceTriggered || autoEnhanceUsed ? "图形内容已补充，请检查是否完整。" : undefined,
       subjectGuess: result.subjectGuess || "unknown",
       provider: result.provider,
       model: result.model,
@@ -301,15 +332,52 @@ async function enhanceDiagramImage(imageDataUrl: string, startedAt: number): Pro
 }
 
 function shouldSuggestDiagramEnhancement(text: string) {
+  return Boolean(getDiagramSignal(text));
+}
+
+function getAutoDiagramEnhanceReason(text: string) {
+  const signal = getDiagramSignal(text);
+  if (!signal) return "";
+  if (signal.noisyOptionGraph || signal.tooManySingleMarks || signal.scatteredOptions) return signal.reason;
+  if (signal.diagramKeyword && (signal.singleCharRatio >= 0.18 || signal.singleCharLines >= 4 || signal.manyAxisMarks)) return signal.reason;
+  return "";
+}
+
+function getDiagramSignal(text: string) {
   const normalized = text.trim();
-  if (!normalized) return false;
+  if (!normalized) return null;
   const lines = normalized.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const singleCharLines = lines.filter((line) => /^[A-Da-d0-9nNvVxXyYoO]$/.test(line)).length;
   const singleCharRatio = lines.length > 0 ? singleCharLines / lines.length : 0;
-  const diagramKeyword = /图|图像|曲线|坐标|关系|函数|变化|电路图|装置图|受力图|如图|下图|A、B、C、D\s*图像|A\/B\/C\/D\s*图像/i.test(normalized);
-  const scatteredOptions = /A[\s\S]{0,8}B[\s\S]{0,8}C[\s\S]{0,8}D/.test(normalized) && !/A[.．、:：)）]\s*[\u4e00-\u9fa5A-Za-z]{3,}/.test(normalized);
-  const manyAxisMarks = (normalized.match(/\b[01-9nNvVxXyY]，?\b/g) || []).length >= 8;
-  return diagramKeyword || singleCharLines >= 6 || singleCharRatio >= 0.28 || scatteredOptions || manyAxisMarks;
+  const diagramKeyword = /图|图像|曲线|坐标|关系|函数|变化|电路图|装置图|受力图|如图|下图|横轴|纵轴|坐标轴|体积|物质的量|n\s*[-—]?\s*V|A、B、C、D\s*图像|A\/B\/C\/D\s*图像/i.test(normalized);
+  const scatteredOptions = /A[\s\S]{0,12}B[\s\S]{0,12}C[\s\S]{0,12}D/.test(normalized) && !/A[.．、:：)）]\s*[\u4e00-\u9fa5A-Za-z]{3,}/.test(normalized);
+  const manyAxisMarks = (normalized.match(/\b[01-9nNvVxXyY]\b/g) || []).length >= 8;
+  const optionMarks = (normalized.match(/(^|\n)\s*[A-Da-d]\s*($|\n)/g) || []).length;
+  const readableChineseLines = lines.filter((line) => /[\u4e00-\u9fa5]{4,}/.test(line)).length;
+  const noisyOptionGraph = diagramKeyword && optionMarks >= 3 && readableChineseLines <= 3;
+  const tooManySingleMarks = singleCharLines >= 8 || singleCharRatio >= 0.28;
+  const suspicious = diagramKeyword || tooManySingleMarks || scatteredOptions || manyAxisMarks || noisyOptionGraph;
+
+  if (!suspicious) return null;
+
+  return {
+    reason: noisyOptionGraph
+      ? "noisy_option_graph"
+      : tooManySingleMarks
+        ? "many_single_character_lines"
+        : scatteredOptions
+          ? "scattered_option_marks"
+          : manyAxisMarks
+            ? "many_axis_marks"
+            : "diagram_keyword",
+    diagramKeyword,
+    singleCharLines,
+    singleCharRatio,
+    scatteredOptions,
+    manyAxisMarks,
+    noisyOptionGraph,
+    tooManySingleMarks
+  };
 }
 
 function extractDiagramDescription(text: string) {
