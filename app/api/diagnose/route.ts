@@ -96,6 +96,14 @@ function classifyDiagnoseError(error: unknown) {
       };
     }
 
+    if (error.status === 502 || error.status === 503 || error.status === 504 || error.status === 429) {
+      return {
+        message: "AI 服务繁忙，请稍后重试。",
+        errorType: "ai_service_busy",
+        retryAttempted
+      };
+    }
+
     if (error.status === 404) {
       return {
         message: "诊断服务暂时不可用，请稍后再试。",
@@ -115,10 +123,19 @@ function classifyDiagnoseError(error: unknown) {
 
   const rawMessage = error instanceof Error ? error.message : "错题诊断失败，请稍后重试";
   const isConfigError = rawMessage.startsWith("缺少 ");
+  const busyError = /AI_SERVICE_BUSY|\b(429|502|503|504)\b|too many requests|bad gateway|service unavailable|gateway timeout/i.test(rawMessage);
   const networkError = /fetch failed|network|dns|tls|certificate|connection|econn|enotfound|etimedout/i.test(rawMessage);
   const timeoutError = /timeout|aborted/i.test(rawMessage);
-  const formatError = /json|格式|解析|parse|整理/i.test(rawMessage);
-  const technicalError = /bestopenapi|openai|api\b|vercel|base_url|model|key|上游|provider|authorization|bearer/i.test(rawMessage);
+  const formatError = /json|格式|解析|parse|整理|DIAGNOSE_RESPONSE_JSON_ERROR|DIAGNOSE_EMPTY_CONTENT|DIAGNOSE_REPORT_FORMAT_ERROR/i.test(rawMessage);
+  const technicalError = /bestopenapi|openai|api\b|vercel|base_url|model|key|上游|provider|authorization|bearer|DIAGNOSE_/i.test(rawMessage);
+
+  if (busyError) {
+    return {
+      message: "AI 服务繁忙，请稍后重试。",
+      errorType: "ai_service_busy",
+      retryAttempted: false
+    };
+  }
 
   if (networkError) {
     return {
