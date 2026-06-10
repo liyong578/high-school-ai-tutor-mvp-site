@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
-import MathText from "@/components/MathText";
+import FormulaRenderer from "@/components/FormulaRenderer";
 import ToolboxCard from "@/components/ToolboxCard";
 import { mockReport } from "@/lib/mockReport";
 import type { ChoiceAnswer, Grade, PracticeQuestion, StudyReport } from "@/lib/types";
@@ -215,24 +215,24 @@ export default function ReportClient() {
               {currentReport.errorDiagnosis.tags.map((tag) => <span key={tag}>{tag}</span>)}
             </div>
             <div className="lh-compact-text">
-              <p><MathText text={currentReport.errorDiagnosis.reason} /></p>
-              <p><strong>正确理解：</strong><MathText inline text={currentReport.errorDiagnosis.correctUnderstanding} /></p>
-              <p><strong>下次怎么避免：</strong><MathText inline text={currentReport.errorDiagnosis.fixMethod} /></p>
+              <p><FormulaRenderer text={currentReport.errorDiagnosis.reason} /></p>
+              <p><strong>正确理解：</strong><FormulaRenderer inline text={currentReport.errorDiagnosis.correctUnderstanding} /></p>
+              <p><strong>下次怎么避免：</strong><FormulaRenderer inline text={currentReport.errorDiagnosis.fixMethod} /></p>
             </div>
           </section>
 
           <section className="lh-card lh-concept-card">
             <div className="lh-section-head compact">
               <h2>正确理解 / 概念讲解</h2>
-              <p><MathText text={currentReport.conceptCard.oneSentence} /></p>
+              <p><FormulaRenderer text={currentReport.conceptCard.oneSentence} /></p>
             </div>
             <div className="lh-concept-grid">
-              <div><strong>生活类比</strong><p><MathText text={currentReport.conceptCard.lifeAnalogy} /></p></div>
-              <div><strong>公式含义</strong><p><MathText text={currentReport.conceptCard.formulaMeaning} /></p></div>
-              <div><strong>考试怎么考</strong><p><MathText text={currentReport.conceptCard.examFocus} /></p></div>
+              <div><strong>生活类比</strong><p><FormulaRenderer text={currentReport.conceptCard.lifeAnalogy} /></p></div>
+              <div><strong>公式含义</strong><p><FormulaRenderer text={currentReport.conceptCard.formulaMeaning} /></p></div>
+              <div><strong>考试怎么考</strong><p><FormulaRenderer text={currentReport.conceptCard.examFocus} /></p></div>
             </div>
             <div className="lh-tags warning">
-              {currentReport.conceptCard.commonMistakes.map((item) => <span key={item}><MathText inline text={item} /></span>)}
+              {currentReport.conceptCard.commonMistakes.map((item) => <span key={item}><FormulaRenderer inline text={item} /></span>)}
             </div>
           </section>
 
@@ -245,7 +245,7 @@ export default function ReportClient() {
               {currentReport.solutionSteps.map((step, index) => (
                 <li key={step.name}>
                   <span>{index + 1}</span>
-                  <div><strong>{step.name}</strong><p><MathText text={step.content} /></p></div>
+                  <div><strong>{step.name}</strong><p><FormulaRenderer text={step.content} /></p></div>
                 </li>
               ))}
             </ol>
@@ -307,7 +307,7 @@ function InfoTile({ label, value, icon }: { label: string; value: string; icon: 
     <div className="lh-stat-card">
       <span>{icon}</span>
       <small>{label}</small>
-      <strong><MathText inline text={value} /></strong>
+      <strong><FormulaRenderer inline text={value} /></strong>
     </div>
   );
 }
@@ -324,21 +324,21 @@ function ChoiceAnswerCard({ choiceAnswer }: { choiceAnswer: ChoiceAnswer }) {
           <span>正确选项</span>
           <strong>{choiceAnswer.correctOption}</strong>
         </div>
-        <p><MathText text={choiceAnswer.correctContent || "不确定"} /></p>
+        <p><FormulaRenderer text={choiceAnswer.correctContent || "不确定"} /></p>
       </div>
-      <p className="lh-choice-reason"><strong>为什么选它：</strong><MathText inline text={choiceAnswer.reason} /></p>
+      <p className="lh-choice-reason"><strong>为什么选它：</strong><FormulaRenderer inline text={choiceAnswer.reason} /></p>
       <div className="lh-option-grid wide">
         {(["A", "B", "C", "D"] as const).map((option) => {
           const isCorrect = choiceAnswer.correctOption === option;
           return (
             <div className={isCorrect ? "correct" : ""} key={option}>
               <strong>{option}</strong>
-              <p><MathText text={choiceAnswer.optionAnalysis?.[option] || "未识别到该选项。"} /></p>
+              <p><FormulaRenderer text={choiceAnswer.optionAnalysis?.[option] || "未识别到该选项。"} /></p>
             </div>
           );
         })}
       </div>
-      <span className="lh-trap-tag">易错提醒：<MathText inline text={choiceAnswer.commonTrap} /></span>
+      <span className="lh-trap-tag">易错提醒：<FormulaRenderer inline text={choiceAnswer.commonTrap} /></span>
     </section>
   );
 }
@@ -355,11 +355,11 @@ function PracticeQuestionCard({ item, state, updateState, onSubmit }: {
         <span className="lh-row-icon">练</span>
         <div>
           <strong>{item.title || "同类训练题"}</strong>
-          <p><MathText text={item.purpose || "巩固本题核心考点。"} /></p>
+          <p><FormulaRenderer text={item.purpose || "巩固本题核心考点。"} /></p>
         </div>
         <span className="lh-level-pill">{item.difficulty || (item.level === "basic" ? "基础" : item.level === "similar" ? "中等" : "陷阱")}</span>
       </div>
-      <p className="lh-question-text"><MathText text={item.question} /></p>
+      <p className="lh-question-text"><FormulaRenderer text={item.question} /></p>
       <div className="lh-practice-input-grid">
         <div className="field">
           <label>你的答案/选项</label>
@@ -376,14 +376,14 @@ function PracticeQuestionCard({ item, state, updateState, onSubmit }: {
         <button className="lh-outline-button small" onClick={() => updateState({ hintLevel: 2 })} type="button">再提示一点</button>
         <button className="lh-outline-button small" onClick={() => updateState({ showSolution: true })} type="button">查看完整解析</button>
       </div>
-      {state.hintLevel >= 1 ? <p className="lh-success-note">提示 1：<MathText inline text={item.hintLevel1 || item.hint || "先找题干中的已知条件和核心考点。"} /></p> : null}
-      {state.hintLevel >= 2 ? <p className="lh-success-note">提示 2：<MathText inline text={item.hintLevel2 || "再对照本题错因，检查是否重复犯错。"} /></p> : null}
-      {state.feedback ? <p className="lh-warning-note" style={{ whiteSpace: "pre-line" }}><MathText text={state.feedback} /></p> : null}
+      {state.hintLevel >= 1 ? <p className="lh-success-note">提示 1：<FormulaRenderer inline text={item.hintLevel1 || item.hint || "先找题干中的已知条件和核心考点。"} /></p> : null}
+      {state.hintLevel >= 2 ? <p className="lh-success-note">提示 2：<FormulaRenderer inline text={item.hintLevel2 || "再对照本题错因，检查是否重复犯错。"} /></p> : null}
+      {state.feedback ? <p className="lh-warning-note" style={{ whiteSpace: "pre-line" }}><FormulaRenderer text={state.feedback} /></p> : null}
       {state.showSolution ? (
         <div className="lh-solution-box">
-          <p><strong>参考答案：</strong><MathText inline text={item.expectedAnswer || item.answer || "暂无参考答案。"} /></p>
-          <p><strong>完整解析：</strong><MathText inline text={item.solution || item.explanation || "暂无完整解析。"} /></p>
-          <p><strong>易错点：</strong><MathText inline text={item.commonTrap || "注意不要重复原错因。"} /></p>
+          <p><strong>参考答案：</strong><FormulaRenderer inline text={item.expectedAnswer || item.answer || "暂无参考答案。"} /></p>
+          <p><strong>完整解析：</strong><FormulaRenderer inline text={item.solution || item.explanation || "暂无完整解析。"} /></p>
+          <p><strong>易错点：</strong><FormulaRenderer inline text={item.commonTrap || "注意不要重复原错因。"} /></p>
         </div>
       ) : null}
     </article>
@@ -397,7 +397,7 @@ function ParentSummaryCard({ report }: { report: StudyReport }) {
         <h2>家长摘要</h2>
         <p>家长也能快速看懂的学习反馈。</p>
       </div>
-      <p><MathText text={report.reviewAdvice.parentSummary || `孩子本次主要卡在【${report.reviewAdvice.weakPoint}】，建议先回看错因和概念，再生成 3 道同类题练习。`} /></p>
+      <p><FormulaRenderer text={report.reviewAdvice.parentSummary || `孩子本次主要卡在【${report.reviewAdvice.weakPoint}】，建议先回看错因和概念，再生成 3 道同类题练习。`} /></p>
       <div className="lh-summary-stack">
         <div>
           <strong>错因标签</strong>
@@ -405,11 +405,11 @@ function ParentSummaryCard({ report }: { report: StudyReport }) {
         </div>
         <div>
           <strong>薄弱点</strong>
-          <p><MathText text={report.reviewAdvice.weakPoint} /></p>
+          <p><FormulaRenderer text={report.reviewAdvice.weakPoint} /></p>
         </div>
         <div>
           <strong>建议继续训练方向</strong>
-          <p><MathText text={report.reviewAdvice.trainingDirection} /></p>
+          <p><FormulaRenderer text={report.reviewAdvice.trainingDirection} /></p>
         </div>
       </div>
       <Link className="lh-primary-button" href="/analysis">再诊断一题</Link>
