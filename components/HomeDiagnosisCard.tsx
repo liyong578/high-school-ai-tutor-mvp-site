@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, FormEvent, useState } from "react";
+import { ChangeEvent, FormEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Grade } from "@/lib/types";
 
@@ -11,12 +11,19 @@ type OcrResponse = {
   extractedText?: string;
   subjectGuess?: "physics" | "chemistry" | "unknown";
   message?: string;
+  errorType?: string;
+};
+
+type AuthStatusResponse = {
+  success?: boolean;
+  authorized?: boolean;
 };
 
 const grades: Grade[] = ["高一", "高二", "高三"];
 
 export default function HomeDiagnosisCard() {
   const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [subject, setSubject] = useState<Subject>("physics");
   const [grade, setGrade] = useState<Grade>("高二");
   const [question, setQuestion] = useState("");
@@ -28,6 +35,33 @@ export default function HomeDiagnosisCard() {
   const [diagnosisLoading, setDiagnosisLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  function goToAccess() {
+    router.push(`/access?next=${encodeURIComponent("/")}`);
+  }
+
+  async function ensureAuthorized() {
+    try {
+      const response = await fetch("/api/auth/status", { cache: "no-store" });
+      const data = await response.json() as AuthStatusResponse;
+      return Boolean(response.ok && data.authorized);
+    } catch {
+      return false;
+    }
+  }
+
+  async function handleUploadClick() {
+    setError("");
+    const authorized = await ensureAuthorized();
+
+    if (!authorized) {
+      setMessage("请先填写学生信息和体验码，通过后即可上传错题图片。");
+      goToAccess();
+      return;
+    }
+
+    fileInputRef.current?.click();
+  }
 
   function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] || null;
@@ -57,6 +91,12 @@ export default function HomeDiagnosisCard() {
         body: formData
       });
       const data = await response.json() as OcrResponse;
+
+      if (response.status === 401 || data.errorType === "auth_required") {
+        setMessage("请先填写学生信息和体验码，通过后即可识别错题图片。");
+        goToAccess();
+        return;
+      }
 
       if (!response.ok || !data.success || !data.extractedText) {
         throw new Error(data.message || "题目内容未能完整提取，你可以手动输入题干、选项和公式。");
@@ -102,6 +142,12 @@ export default function HomeDiagnosisCard() {
       });
       const data = await response.json();
 
+      if (response.status === 401 || data.errorType === "auth_required") {
+        setMessage("请先填写学生信息和体验码，通过后即可生成诊断报告。");
+        goToAccess();
+        return;
+      }
+
       if (!response.ok || !data.success) {
         throw new Error(data.message || "错题诊断失败，请稍后重试。");
       }
@@ -144,16 +190,17 @@ export default function HomeDiagnosisCard() {
         <span className="lh-upload-icon">图</span>
         <strong>上传错题图片</strong>
         <p>{imageName || "识别后会先变成可修改文字，再开始诊断。"}</p>
-        <label
+        <button
           className="lh-primary-button"
-          htmlFor="homeQuestionImage"
+          onClick={handleUploadClick}
           style={{
             fontSize: "15px",
             minHeight: "40px",
             padding: "0 16px"
           }}
-        >上传错题图片</label>
-        <input accept="image/jpeg,image/png,image/webp" id="homeQuestionImage" onChange={handleImageChange} style={{ display: "none" }} type="file" />
+          type="button"
+        >上传错题图片</button>
+        <input accept="image/jpeg,image/png,image/webp" id="homeQuestionImage" onChange={handleImageChange} ref={fileInputRef} style={{ display: "none" }} type="file" />
       </div>
 
       <button
