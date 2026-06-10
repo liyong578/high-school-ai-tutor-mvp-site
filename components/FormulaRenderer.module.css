@@ -1,0 +1,77 @@
+.mathText {
+  display: inline;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.paragraph,
+.heading,
+.list,
+.mathBlock {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.paragraph + .paragraph,
+.paragraph + .list,
+.list + .paragraph,
+.mathBlock + .paragraph,
+.paragraph + .mathBlock {
+  margin-top: 8px;
+}
+
+.heading {
+  color: #0f172a;
+  font-weight: 900;
+  line-height: 1.45;
+  margin: 6px 0;
+}
+
+.level3 {
+  font-size: 1em;
+}
+
+.level4 {
+  font-size: 0.96em;
+}
+
+.list {
+  margin: 6px 0;
+  padding-left: 1.15em;
+}
+
+.list li {
+  margin: 4px 0;
+}
+
+.mathBlock {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: 6px 0;
+}
+
+.mathText :global(.katex),
+.mathText :global(.katex-display) {
+  max-width: 100%;
+}
+
+.mathText :global(.katex-display) {
+  margin: 0.4em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+}
+
+.mathText :global(.katex-html) {
+  max-width: 100%;
+}
+
+@media (max-width: 760px) {
+  .mathText :global(.katex) {
+    font-size: 0.94em;
+  }
+}
