@@ -14,6 +14,21 @@
   padding: 7px 10px;
 }
 
+.reportShell :global(.lh-practice-item-card .lh-card-actions.compact) {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+}
+
+.reportShell :global(.lh-practice-item-card .lh-card-actions.compact .lh-primary-button),
+.reportShell :global(.lh-practice-item-card .lh-card-actions.compact .lh-outline-button) {
+  min-width: 0;
+  padding-left: 8px;
+  padding-right: 8px;
+  white-space: nowrap;
+}
+
 @media (max-width: 760px) {
   .reportShell :global(.lh-practice-topline.compact) {
     grid-template-columns: 34px minmax(0, 1fr) max-content;
@@ -29,5 +44,18 @@
   .reportShell :global(.lh-practice-topline.compact .lh-level-pill) {
     font-size: 12px;
     padding: 6px 8px;
+  }
+
+  .reportShell :global(.lh-practice-item-card .lh-card-actions.compact) {
+    gap: 6px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .reportShell :global(.lh-practice-item-card .lh-card-actions.compact .lh-primary-button),
+  .reportShell :global(.lh-practice-item-card .lh-card-actions.compact .lh-outline-button) {
+    font-size: 13px;
+    min-height: 36px;
+    padding-left: 6px;
+    padding-right: 6px;
   }
 }
