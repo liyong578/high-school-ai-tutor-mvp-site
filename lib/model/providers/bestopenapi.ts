@@ -1,7 +1,21 @@
 import { buildDiagnosisSystemPrompt, buildDiagnosisUserPrompt, normalizeGrade, normalizeReport } from "@/lib/model/reportPrompt";
 import type { ModelProvider } from "@/lib/model/types";
 import type { DiagnosisInput, StudyReport } from "@/lib/types";
-import { fetchWithRetry } from "@/lib/utils/fetchWithRetry";
+import { FetchWithRetryError, fetchWithRetry } from "@/lib/utils/fetchWithRetry";
+
+type DiagnosisModelConfig = {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  requestUrl: string;
+  label: "primary" | "fallback";
+};
+
+type ModelResponse = {
+  ok: boolean;
+  responseText: string;
+  status: number;
+};
 
 export const bestOpenApiProvider: ModelProvider = {
   name: "bestopenapi",
@@ -9,6 +23,7 @@ export const bestOpenApiProvider: ModelProvider = {
     const apiKey = process.env.BESTOPENAPI_API_KEY;
     const baseUrl = process.env.BESTOPENAPI_BASE_URL;
     const model = process.env.BESTOPENAPI_MODEL || "deepseek-v3.2";
+    const startedAt = Date.now();
 
     if (!apiKey) {
       throw new Error("缺少 BESTOPENAPI_API_KEY。请在 Vercel 环境变量中配置，或改用 AI_PROVIDER=mock。");
@@ -18,41 +33,80 @@ export const bestOpenApiProvider: ModelProvider = {
       throw new Error("缺少 BESTOPENAPI_BASE_URL。请在 Vercel 环境变量中配置怪兽 API 的接口基础地址。");
     }
 
-    const requestUrl = buildBestOpenApiUrl(baseUrl);
-    const requestBody = {
-      model,
-      messages: [
-        { role: "system", content: buildDiagnosisSystemPrompt(input) },
-        { role: "user", content: buildDiagnosisUserPrompt(input) }
-      ]
-    };
-
-    console.info("[BestOpenAPI] request url:", requestUrl);
-    console.info("[BestOpenAPI] model:", model);
-    console.info("[BestOpenAPI] grade:", normalizeGrade(input.grade));
-    console.info("[BestOpenAPI] call mode: fetchWithRetry");
-
-    const { responseText, status, ok } = await postChatCompletion({
+    const primaryConfig: DiagnosisModelConfig = {
       apiKey,
-      body: requestBody,
-      logPrefix: "[BestOpenAPI] diagnose",
-      requestUrl,
-      retries: 2,
-      timeoutMs: 35000
-    });
+      baseUrl,
+      model,
+      requestUrl: buildBestOpenApiUrl(baseUrl),
+      label: "primary"
+    };
+    const fallbackConfig = buildFallbackConfig({ apiKey, baseUrl });
+    const fallbackEnabled = Boolean(fallbackConfig);
 
-    console.info("[BestOpenAPI] response status:", status);
-    console.info("[BestOpenAPI] response text:", sanitizeLogText(responseText));
+    console.info("[DIAGNOSE] primaryModel=", primaryConfig.model);
+    console.info("[DIAGNOSE] fallbackEnabled=", fallbackEnabled);
+    console.info("[DIAGNOSE] fallbackModel=", fallbackConfig?.model || "not_configured");
+    console.info("[DIAGNOSE] fallbackBaseUrl=", fallbackConfig?.baseUrl || "not_configured");
+    console.info("[BestOpenAPI] request url:", primaryConfig.requestUrl);
+    console.info("[BestOpenAPI] model:", primaryConfig.model);
+    console.info("[BestOpenAPI] grade:", normalizeGrade(input.grade));
+    console.info("[BestOpenAPI] call mode: fetchWithRetry + optional fallback");
 
-    if (!ok) {
-      throw new Error(classifyBestOpenApiStatus(status, responseText));
+    const requestBody = buildDiagnosisRequestBody(input, primaryConfig.model);
+    let modelResponse: ModelResponse;
+    let finalConfig = primaryConfig;
+    let fallbackUsed = false;
+    let primaryFailedReason = "none";
+
+    try {
+      modelResponse = await requestDiagnosisModel(primaryConfig, requestBody);
+      console.info("[DIAGNOSE] primaryStatus=", modelResponse.status);
+
+      if (!modelResponse.ok) {
+        primaryFailedReason = classifyBestOpenApiStatus(modelResponse.status, modelResponse.responseText);
+        console.info("[DIAGNOSE] primaryFailedReason=", primaryFailedReason);
+
+        if (fallbackConfig && shouldFallbackForStatus(modelResponse.status)) {
+          console.info("[DIAGNOSE] fallbackAttemptStart");
+          modelResponse = await requestDiagnosisModel(fallbackConfig, buildDiagnosisRequestBody(input, fallbackConfig.model));
+          finalConfig = fallbackConfig;
+          fallbackUsed = true;
+          console.info("[DIAGNOSE] fallbackStatus=", modelResponse.status);
+        } else {
+          throw new Error(primaryFailedReason);
+        }
+      }
+    } catch (error) {
+      primaryFailedReason = getFailureReason(error);
+      console.info("[DIAGNOSE] primaryStatus=", getFailureStatus(error) || "no_status");
+      console.info("[DIAGNOSE] primaryFailedReason=", primaryFailedReason);
+
+      if (fallbackConfig && shouldFallbackForError(error)) {
+        console.info("[DIAGNOSE] fallbackAttemptStart");
+        modelResponse = await requestDiagnosisModel(fallbackConfig, buildDiagnosisRequestBody(input, fallbackConfig.model));
+        finalConfig = fallbackConfig;
+        fallbackUsed = true;
+        console.info("[DIAGNOSE] fallbackStatus=", modelResponse.status);
+      } else {
+        throw error;
+      }
     }
 
-    const content = extractAssistantContent(responseText);
+    console.info("[DIAGNOSE] fallbackUsed=", fallbackUsed);
+    console.info("[DIAGNOSE] finalModel=", finalConfig.model);
+    console.info("[DIAGNOSE] totalDurationMs=", Date.now() - startedAt);
+    console.info("[BestOpenAPI] response status:", modelResponse.status);
+    console.info("[BestOpenAPI] response text:", sanitizeLogText(modelResponse.responseText));
+
+    if (!modelResponse.ok) {
+      throw new Error(classifyBestOpenApiStatus(modelResponse.status, modelResponse.responseText));
+    }
+
+    const content = extractAssistantContent(modelResponse.responseText);
     const parseStartedAt = Date.now();
     const report = await parseReportFromText(content, input, async (rawText, localError) => {
       console.warn("[BestOpenAPI] local JSON recovery failed:", localError.message);
-      return repairReportJsonWithModel({ apiKey, model, requestUrl, rawText });
+      return repairReportJsonWithModel({ config: finalConfig, rawText });
     });
     console.info("[BestOpenAPI] reportJsonParseMs:", Date.now() - parseStartedAt);
     const normalizedReport = normalizeReport(report);
@@ -60,6 +114,46 @@ export const bestOpenApiProvider: ModelProvider = {
     return { ...normalizedReport, grade: normalizeGrade(input.grade) };
   }
 };
+
+function buildFallbackConfig({ apiKey, baseUrl }: { apiKey: string; baseUrl: string }): DiagnosisModelConfig | null {
+  const fallbackModel = process.env.DIAGNOSIS_FALLBACK_MODEL?.trim();
+
+  if (!fallbackModel) {
+    return null;
+  }
+
+  const fallbackBaseUrl = process.env.DIAGNOSIS_FALLBACK_BASE_URL?.trim() || baseUrl;
+  const fallbackApiKey = process.env.DIAGNOSIS_FALLBACK_API_KEY?.trim() || apiKey;
+
+  return {
+    apiKey: fallbackApiKey,
+    baseUrl: fallbackBaseUrl,
+    model: fallbackModel,
+    requestUrl: buildBestOpenApiUrl(fallbackBaseUrl),
+    label: "fallback"
+  };
+}
+
+function buildDiagnosisRequestBody(input: DiagnosisInput, model: string) {
+  return {
+    model,
+    messages: [
+      { role: "system", content: buildDiagnosisSystemPrompt(input) },
+      { role: "user", content: buildDiagnosisUserPrompt(input) }
+    ]
+  };
+}
+
+async function requestDiagnosisModel(config: DiagnosisModelConfig, body: unknown) {
+  return postChatCompletion({
+    apiKey: config.apiKey,
+    body,
+    logPrefix: `[BestOpenAPI] ${config.label}`,
+    requestUrl: config.requestUrl,
+    retries: 2,
+    timeoutMs: 35000
+  });
+}
 
 async function postChatCompletion({
   apiKey,
@@ -118,6 +212,26 @@ function buildBestOpenApiUrl(baseUrl: string) {
   }
 
   return `${normalized}/v1/chat/completions`;
+}
+
+function shouldFallbackForStatus(status: number) {
+  return status === 502 || status === 503 || status === 504;
+}
+
+function shouldFallbackForError(error: unknown) {
+  return error instanceof FetchWithRetryError && (error.errorType === "network_fetch_failed" || error.errorType === "timeout_error");
+}
+
+function getFailureReason(error: unknown) {
+  if (error instanceof FetchWithRetryError) {
+    return `${error.errorType}:${error.status || "no_status"}`;
+  }
+
+  return error instanceof Error ? error.message : String(error);
+}
+
+function getFailureStatus(error: unknown) {
+  return error instanceof FetchWithRetryError ? error.status : undefined;
 }
 
 function classifyBestOpenApiStatus(status: number, responseText: string) {
@@ -226,23 +340,19 @@ function addCandidate(candidates: Set<string>, value: string | null) {
 }
 
 async function repairReportJsonWithModel({
-  apiKey,
-  model,
-  requestUrl,
+  config,
   rawText
 }: {
-  apiKey: string;
-  model: string;
-  requestUrl: string;
+  config: DiagnosisModelConfig;
   rawText: string;
 }) {
   const startedAt = Date.now();
   console.info("[BestOpenAPI] model JSON repair start");
 
   const { responseText, status, ok } = await postChatCompletion({
-    apiKey,
+    apiKey: config.apiKey,
     body: {
-      model,
+      model: config.model,
       messages: [
         {
           role: "system",
@@ -260,8 +370,8 @@ async function repairReportJsonWithModel({
         }
       ]
     },
-    logPrefix: "[BestOpenAPI] repair",
-    requestUrl,
+    logPrefix: `[BestOpenAPI] ${config.label}-repair`,
+    requestUrl: config.requestUrl,
     retries: 1,
     timeoutMs: 25000
   });
