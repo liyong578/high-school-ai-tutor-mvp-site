@@ -82,7 +82,7 @@ function classifyDiagnoseError(error: unknown) {
 
     if (error.errorType === "network_fetch_failed") {
       return {
-        message: "AI服务连接波动，请稍后重试，或先手动输入题目文字。",
+        message: "诊断服务连接有点波动，请稍后重新提交一次。",
         errorType: "network_fetch_failed",
         retryAttempted
       };
@@ -90,7 +90,7 @@ function classifyDiagnoseError(error: unknown) {
 
     if (error.errorType === "timeout_error") {
       return {
-        message: "AI服务响应较慢，请稍后重试。",
+        message: "诊断报告生成较慢，请稍后重新提交一次。",
         errorType: "timeout_error",
         retryAttempted
       };
@@ -98,7 +98,7 @@ function classifyDiagnoseError(error: unknown) {
 
     if (error.status === 404) {
       return {
-        message: "请检查 BESTOPENAPI_BASE_URL。",
+        message: "诊断服务暂时不可用，请稍后再试。",
         errorType: "invalid_base_url",
         retryAttempted
       };
@@ -106,7 +106,7 @@ function classifyDiagnoseError(error: unknown) {
 
     if (error.errorType === "auth_error") {
       return {
-        message: "API Key 或模型权限异常。",
+        message: "诊断服务暂时不可用，请联系老师或管理员处理。",
         errorType: "auth_error",
         retryAttempted
       };
@@ -117,10 +117,12 @@ function classifyDiagnoseError(error: unknown) {
   const isConfigError = rawMessage.startsWith("缺少 ");
   const networkError = /fetch failed|network|dns|tls|certificate|connection|econn|enotfound|etimedout/i.test(rawMessage);
   const timeoutError = /timeout|aborted/i.test(rawMessage);
+  const formatError = /json|格式|解析|parse|整理/i.test(rawMessage);
+  const technicalError = /bestopenapi|openai|api\b|vercel|base_url|model|key|上游|provider|authorization|bearer/i.test(rawMessage);
 
   if (networkError) {
     return {
-      message: "AI服务连接波动，请稍后重试，或先手动输入题目文字。",
+      message: "诊断服务连接有点波动，请稍后重新提交一次。",
       errorType: "network_fetch_failed",
       retryAttempted: false
     };
@@ -128,15 +130,31 @@ function classifyDiagnoseError(error: unknown) {
 
   if (timeoutError) {
     return {
-      message: "AI服务响应较慢，请稍后重试。",
+      message: "诊断报告生成较慢，请稍后重新提交一次。",
       errorType: "timeout_error",
       retryAttempted: false
     };
   }
 
+  if (formatError) {
+    return {
+      message: "报告内容没有整理完整，请重新提交一次。",
+      errorType: "report_format_error",
+      retryAttempted: false
+    };
+  }
+
+  if (isConfigError || technicalError) {
+    return {
+      message: isConfigError ? "诊断服务暂时不可用，请联系老师或管理员处理。" : "诊断服务暂时不稳定，请稍后重新提交一次。",
+      errorType: isConfigError ? "missing_env" : "upstream_error",
+      retryAttempted: false
+    };
+  }
+
   return {
-    message: isConfigError ? rawMessage : rawMessage || "错题诊断暂时没有成功，请稍后重试，或先切换为 Mock 模式体验。",
-    errorType: isConfigError ? "missing_env" : "unknown_error",
+    message: rawMessage || "错题诊断暂时没有成功，请稍后重新提交一次。",
+    errorType: "unknown_error",
     retryAttempted: false
   };
 }
