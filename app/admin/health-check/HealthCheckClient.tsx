@@ -30,6 +30,28 @@ type UrlCheck = {
   message: string;
 };
 
+type DiagnosisRoutingHealth = {
+  primaryModel: string;
+  primaryBaseUrl: string;
+  secondaryModel: string;
+  secondaryBaseUrl: string;
+  secondaryConfigured: boolean;
+  circuitOpen: boolean;
+  circuitOpenUntil: string | null;
+  consecutivePrimaryFailures: number;
+  lastRunAt: string | null;
+  lastFallbackUsed: boolean;
+  lastFallbackReason: string;
+  lastFinalProvider: "primary" | "secondary" | "none";
+  lastFinalModel: string;
+  lastPrimaryStatus: number | null;
+  lastSecondaryStatus: number | null;
+  lastTotalDurationMs: number | null;
+  sampleSize: number;
+  recentSuccessRate: number | null;
+  recentFailureRate: number | null;
+};
+
 type HealthTest = {
   name: string;
   label: string;
@@ -50,6 +72,7 @@ type HealthResult = {
   generatedAt: string;
   envChecks: EnvCheck[];
   urlCheck: UrlCheck;
+  diagnosisRouting: DiagnosisRoutingHealth;
   textModel: HealthTest;
   visionTextModel: HealthTest;
   visionImageInput: HealthTest;
@@ -146,6 +169,7 @@ export default function HealthCheckClient() {
               </div>
             </article>
 
+            <DiagnosisRoutingCard routing={result.diagnosisRouting} />
             <HealthCard test={result.textModel} title="文字模型连通性" />
             <HealthCard test={result.visionTextModel} title="视觉模型连通性" />
             <HealthCard test={result.visionImageInput} title="图片输入兼容性" />
@@ -165,11 +189,42 @@ export default function HealthCheckClient() {
         ) : (
           <article className="card report-card">
             <h2>等待检查</h2>
-            <p className="lead">输入内部密码后，系统会依次检查环境变量、Base URL、文字模型、视觉模型和图片输入兼容性。</p>
+            <p className="lead">输入内部密码后，系统会依次检查环境变量、Base URL、诊断线路状态、文字模型、视觉模型和图片输入兼容性。</p>
           </article>
         )}
       </div>
     </section>
+  );
+}
+
+function DiagnosisRoutingCard({ routing }: { routing: DiagnosisRoutingHealth }) {
+  return (
+    <article className="card report-card">
+      <h2>诊断线路状态</h2>
+      <StatusLine success={!routing.circuitOpen} />
+      <div className="kv-grid">
+        <div className="kv"><span>主模型</span><strong>{routing.primaryModel}</strong></div>
+        <div className="kv"><span>备用模型</span><strong>{routing.secondaryModel}</strong></div>
+        <div className="kv"><span>备用配置</span><strong>{routing.secondaryConfigured ? "已配置" : "未配置"}</strong></div>
+        <div className="kv"><span>主线路熔断</span><strong>{routing.circuitOpen ? "开启" : "关闭"}</strong></div>
+        <div className="kv"><span>连续主线路失败</span><strong>{routing.consecutivePrimaryFailures}</strong></div>
+        <div className="kv"><span>最近成功率</span><strong>{routing.recentSuccessRate === null ? "暂无" : `${routing.recentSuccessRate}%`}</strong></div>
+        <div className="kv"><span>最近失败率</span><strong>{routing.recentFailureRate === null ? "暂无" : `${routing.recentFailureRate}%`}</strong></div>
+        <div className="kv"><span>样本数</span><strong>{routing.sampleSize}</strong></div>
+      </div>
+      <div className="flow-list">
+        <p><strong>主线路：</strong>{routing.primaryBaseUrl}</p>
+        <p><strong>备用线路：</strong>{routing.secondaryBaseUrl}</p>
+        <p><strong>最近是否切换：</strong>{routing.lastFallbackUsed ? "是" : "否"}</p>
+        <p><strong>最近切换原因：</strong>{routing.lastFallbackReason}</p>
+        <p><strong>最近最终线路：</strong>{routing.lastFinalProvider}</p>
+        <p><strong>最近最终模型：</strong>{routing.lastFinalModel}</p>
+        <p><strong>最近主线路状态：</strong>{routing.lastPrimaryStatus || "暂无"}</p>
+        <p><strong>最近备用线路状态：</strong>{routing.lastSecondaryStatus || "暂无"}</p>
+        <p><strong>最近耗时：</strong>{routing.lastTotalDurationMs === null ? "暂无" : `${routing.lastTotalDurationMs} ms`}</p>
+        {routing.circuitOpenUntil ? <p><strong>熔断结束时间：</strong>{routing.circuitOpenUntil}</p> : null}
+      </div>
+    </article>
   );
 }
 
