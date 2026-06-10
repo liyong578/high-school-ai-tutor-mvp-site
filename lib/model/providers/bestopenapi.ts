@@ -49,7 +49,12 @@ export const bestOpenApiProvider: ModelProvider = {
     }
 
     const content = extractAssistantContent(responseText);
-    const report = parseReportFromText(content);
+    const parseStartedAt = Date.now();
+    const report = await parseReportFromText(content, async (rawText, localError) => {
+      console.warn("[BestOpenAPI] local JSON recovery failed:", localError.message);
+      return repairReportJsonWithModel({ apiKey, model, requestUrl, rawText });
+    });
+    console.info("[BestOpenAPI] reportJsonParseMs:", Date.now() - parseStartedAt);
     const normalizedReport = normalizeReport(report);
 
     return { ...normalizedReport, grade: normalizeGrade(input.grade) };
@@ -102,27 +107,124 @@ function extractAssistantContent(responseText: string) {
   throw new Error("BestOpenAPI 没有返回可解析的错题诊断内容。请在 Vercel 日志中查看完整上游返回。");
 }
 
-function parseReportFromText(text: string): StudyReport {
-  try {
-    return JSON.parse(text) as StudyReport;
-  } catch {
-    const jsonText = extractJsonObject(text);
+async function parseReportFromText(
+  text: string,
+  repairWithModel: (rawText: string, localError: Error) => Promise<string>
+): Promise<StudyReport> {
+  const candidates = buildJsonCandidates(text);
+  let lastError: Error | null = null;
 
-    if (!jsonText) {
-      throw new Error("BestOpenAPI 返回的内容不是严格 JSON，且未能从文本中提取 JSON。请尝试更换支持文本/聊天的模型。");
-    }
-
+  for (const candidate of candidates) {
     try {
-      return JSON.parse(jsonText) as StudyReport;
-    } catch {
-      throw new Error("BestOpenAPI 返回的内容包含 JSON 片段，但格式仍无法解析。请在 Vercel 日志中查看模型原文。");
+      return JSON.parse(candidate) as StudyReport;
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error("JSON parse failed");
     }
   }
+
+  const localError = lastError || new Error("未能从模型返回内容中提取可解析 JSON");
+  const repairedText = await repairWithModel(text, localError);
+  const repairedCandidates = buildJsonCandidates(repairedText);
+
+  for (const candidate of repairedCandidates) {
+    try {
+      console.info("[BestOpenAPI] model JSON repair succeeded");
+      return JSON.parse(candidate) as StudyReport;
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error("repaired JSON parse failed");
+    }
+  }
+
+  console.error("[BestOpenAPI] model JSON repair failed. Last error:", lastError?.message);
+  console.error("[BestOpenAPI] original assistant content snippet:", sanitizeLogText(text).slice(0, 3000));
+  console.error("[BestOpenAPI] repaired content snippet:", sanitizeLogText(repairedText).slice(0, 3000));
+  throw new Error("报告内容格式需要重新整理，请重新提交一次。");
+}
+
+function buildJsonCandidates(text: string) {
+  const candidates = new Set<string>();
+  const stripped = stripMarkdownFence(text).trim();
+  const balanced = extractBalancedJsonObject(stripped);
+  const firstLast = extractJsonObject(stripped);
+
+  addCandidate(candidates, text);
+  addCandidate(candidates, stripped);
+  addCandidate(candidates, balanced);
+  addCandidate(candidates, firstLast);
+
+  for (const candidate of Array.from(candidates)) {
+    addCandidate(candidates, cleanupJsonText(candidate));
+  }
+
+  return Array.from(candidates).filter(Boolean);
+}
+
+function addCandidate(candidates: Set<string>, value: string | null) {
+  const normalized = value?.trim();
+  if (normalized) candidates.add(normalized);
+}
+
+async function repairReportJsonWithModel({
+  apiKey,
+  model,
+  requestUrl,
+  rawText
+}: {
+  apiKey: string;
+  model: string;
+  requestUrl: string;
+  rawText: string;
+}) {
+  const startedAt = Date.now();
+  console.info("[BestOpenAPI] model JSON repair start");
+
+  const response = await fetch(requestUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        {
+          role: "system",
+          content: "你只负责把输入内容整理成严格合法 JSON。不要解释，不要 Markdown，不要代码块，不要新增与原文无关的信息。"
+        },
+        {
+          role: "user",
+          content: [
+            "下面是一次错题诊断报告的模型输出，但 JSON 格式可能不合法。",
+            "请在不改变字段含义和内容的前提下，修复为完整、严格、可被 JSON.parse 解析的 JSON 对象。",
+            "只输出 JSON 对象本身，不要输出任何说明文字。",
+            "模型原文：",
+            rawText
+          ].join("\n")
+        }
+      ]
+    })
+  });
+
+  const responseText = await response.text();
+  console.info("[BestOpenAPI] model JSON repair status:", response.status);
+  console.info("[BestOpenAPI] model JSON repair ms:", Date.now() - startedAt);
+  console.info("[BestOpenAPI] model JSON repair response:", sanitizeLogText(responseText));
+
+  if (!response.ok) {
+    throw new Error(classifyBestOpenApiStatus(response.status, responseText));
+  }
+
+  return extractAssistantContent(responseText);
+}
+
+function stripMarkdownFence(text: string) {
+  const trimmed = text.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1];
+  return fenced || trimmed.replace(/```(?:json)?/gi, "").replace(/```/g, "");
 }
 
 function extractJsonObject(text: string) {
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)?.[1];
-  const candidate = fenced || text;
+  const candidate = stripMarkdownFence(text);
   const start = candidate.indexOf("{");
   const end = candidate.lastIndexOf("}");
 
@@ -131,6 +233,55 @@ function extractJsonObject(text: string) {
   }
 
   return candidate.slice(start, end + 1);
+}
+
+function extractBalancedJsonObject(text: string) {
+  const start = text.indexOf("{");
+  if (start === -1) return null;
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+
+    if (char === "\\") {
+      escaped = true;
+      continue;
+    }
+
+    if (char === '"') {
+      inString = !inString;
+      continue;
+    }
+
+    if (inString) continue;
+
+    if (char === "{") depth += 1;
+    if (char === "}") depth -= 1;
+
+    if (depth === 0) {
+      return text.slice(start, index + 1);
+    }
+  }
+
+  return null;
+}
+
+function cleanupJsonText(text: string) {
+  return stripMarkdownFence(text)
+    .replace(/^\uFEFF/, "")
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/,\s*([}\]])/g, "$1")
+    .replace(/\u0000/g, "")
+    .trim();
 }
 
 function sanitizeLogText(text: string) {
