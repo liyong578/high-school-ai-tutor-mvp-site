@@ -54,6 +54,7 @@
 .lh-report-page .lh-steps-card,
 .lh-report-page .lh-practice-card,
 .lh-report-page .lh-choice-card,
+.lh-report-page .lh-reference-answer-card,
 .lh-report-page .lh-parent-card {
   grid-column: auto;
 }
@@ -94,19 +95,43 @@
   margin: 0;
 }
 
-.lh-choice-answer.compact {
+.lh-choice-answer.compact,
+.lh-reference-answer.compact {
   align-items: center;
-  display: grid;
-  gap: 16px;
-  grid-template-columns: 120px minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin-bottom: 12px;
-  padding: 14px;
+  padding: 12px 14px;
 }
 
-.lh-choice-answer.compact p {
+.lh-choice-answer.compact span,
+.lh-reference-answer.compact span {
   color: #475569;
-  line-height: 1.6;
+  flex: 0 0 auto;
+  font-weight: 900;
+}
+
+.lh-choice-answer.compact strong {
+  color: #10b981;
+  flex: 0 0 auto;
+  font-size: 30px;
+  line-height: 1;
+}
+
+.lh-choice-answer.compact p,
+.lh-reference-answer.compact p {
+  color: #475569;
+  flex: 1 1 150px;
+  line-height: 1.55;
   margin: 0;
+  min-width: 0;
+}
+
+.lh-reference-answer.compact {
+  background: linear-gradient(135deg, #eff6ff, #ecfdf5);
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
 }
 
 .lh-choice-reason {
@@ -255,12 +280,17 @@
 
   .lh-report-page .lh-stat-grid.compact,
   .lh-option-grid.wide,
-  .lh-practice-input-grid,
-  .lh-choice-answer.compact {
+  .lh-practice-input-grid {
     grid-template-columns: 1fr;
   }
 
-  .lh-choice-answer.compact {
-    align-items: start;
+  .lh-choice-answer.compact,
+  .lh-reference-answer.compact {
+    gap: 8px 10px;
+    padding: 10px 12px;
+  }
+
+  .lh-choice-answer.compact strong {
+    font-size: 28px;
   }
 }
