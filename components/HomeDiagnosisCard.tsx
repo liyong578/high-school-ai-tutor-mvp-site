@@ -5,11 +5,15 @@ import { useRouter } from "next/navigation";
 import type { Grade } from "@/lib/types";
 
 type Subject = "physics" | "chemistry";
+type OcrMode = "auto" | "enhance";
 
 type OcrResponse = {
   success?: boolean;
   extractedText?: string;
+  enhancedText?: string;
+  diagramDescription?: string;
   subjectGuess?: "physics" | "chemistry" | "unknown";
+  userMessage?: string;
   message?: string;
   errorType?: string;
 };
@@ -32,6 +36,7 @@ export default function HomeDiagnosisCard() {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imageName, setImageName] = useState("");
   const [ocrLoading, setOcrLoading] = useState(false);
+  const [ocrMode, setOcrMode] = useState<OcrMode>("auto");
   const [diagnosisLoading, setDiagnosisLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -67,24 +72,25 @@ export default function HomeDiagnosisCard() {
     const file = event.target.files?.[0] || null;
     setImageFile(file);
     setImageName(file?.name || "");
-    setMessage(file ? "图片已准备好，可以先识别成题目文字。" : "");
+    setMessage(file ? "图片已准备好。普通题点自动识题；有图像、坐标图、装置图时点图形题人工直接判断。" : "");
     setError("");
   }
 
-  async function handleRecognizeImage() {
+  async function handleRecognizeImage(mode: OcrMode = "auto") {
     if (!imageFile) {
       setError("请先上传错题图片。");
       return;
     }
 
     setOcrLoading(true);
+    setOcrMode(mode);
     setError("");
-    setMessage("正在整理题目内容，请稍等……");
+    setMessage(mode === "enhance" ? "正在补充判断图形信息，请稍等……" : "正在用快速 OCR 整理题目内容，请稍等……");
 
     try {
       const formData = new FormData();
       formData.append("image", imageFile);
-      formData.append("recognitionMode", "auto");
+      formData.append("recognitionMode", mode);
 
       const response = await fetch("/api/ocr", {
         method: "POST",
@@ -102,11 +108,11 @@ export default function HomeDiagnosisCard() {
         throw new Error(data.message || "题目内容未能完整提取，你可以手动输入题干、选项和公式。");
       }
 
-      setQuestion(data.extractedText);
+      setQuestion(mode === "enhance" ? mergeEnhancedQuestion(question, data.extractedText, data.diagramDescription || "") : data.extractedText);
       if (data.subjectGuess === "physics" || data.subjectGuess === "chemistry") {
         setSubject(data.subjectGuess);
       }
-      setMessage("请检查题干、选项和公式是否完整，确认后再开始诊断。");
+      setMessage(mode === "enhance" ? data.userMessage || "图形内容已补充，请检查是否完整。" : "请检查题干、选项和公式是否完整，确认后再开始诊断。");
     } catch (err) {
       setError(err instanceof Error ? err.message : "题目内容未能完整提取，你可以手动输入题干、选项和公式。");
       setMessage("");
@@ -203,23 +209,46 @@ export default function HomeDiagnosisCard() {
         <input accept="image/jpeg,image/png,image/webp" id="homeQuestionImage" onChange={handleImageChange} ref={fileInputRef} style={{ display: "none" }} type="file" />
       </div>
 
-      <button
-        className="lh-outline-button"
-        disabled={!imageFile || ocrLoading}
-        onClick={handleRecognizeImage}
-        style={{
-          background: "linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)",
-          border: "1px solid #60a5fa",
-          boxShadow: "0 10px 22px rgba(37, 99, 235, 0.14)",
-          color: "#1d4ed8",
-          fontWeight: 950,
-          marginBottom: "12px",
-          marginTop: "2px"
-        }}
-        type="button"
-      >
-        {ocrLoading ? "正在整理题目内容……" : "尝试自动识题"}
-      </button>
+      <div style={{ display: "grid", gap: "10px", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", marginBottom: "12px", marginTop: "2px" }}>
+        <button
+          className="lh-outline-button"
+          disabled={!imageFile || ocrLoading}
+          onClick={() => handleRecognizeImage("auto")}
+          style={{
+            background: "linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)",
+            border: "1px solid #60a5fa",
+            boxShadow: "0 10px 22px rgba(37, 99, 235, 0.14)",
+            color: "#1d4ed8",
+            fontWeight: 950,
+            marginBottom: 0,
+            marginTop: 0,
+            minHeight: "44px",
+            padding: "0 10px"
+          }}
+          type="button"
+        >
+          {ocrLoading && ocrMode === "auto" ? "正在快速识题……" : "尝试自动识题"}
+        </button>
+        <button
+          className="lh-outline-button"
+          disabled={!imageFile || ocrLoading}
+          onClick={() => handleRecognizeImage("enhance")}
+          style={{
+            background: "linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%)",
+            border: "1px solid #34d399",
+            boxShadow: "0 10px 22px rgba(16, 185, 129, 0.14)",
+            color: "#047857",
+            fontWeight: 950,
+            marginBottom: 0,
+            marginTop: 0,
+            minHeight: "44px",
+            padding: "0 10px"
+          }}
+          type="button"
+        >
+          {ocrLoading && ocrMode === "enhance" ? "正在判断图形……" : "图形题人工直接判断"}
+        </button>
+      </div>
 
       <div className="field">
         <label htmlFor="homeQuestion">粘贴或输入题目内容</label>
@@ -262,4 +291,11 @@ export default function HomeDiagnosisCard() {
       </button>
     </form>
   );
+}
+
+function mergeEnhancedQuestion(currentQuestion: string, extractedText: string, diagramDescription: string) {
+  if (!currentQuestion.trim()) return extractedText;
+  if (!diagramDescription.trim()) return extractedText || currentQuestion;
+  if (currentQuestion.includes(diagramDescription)) return currentQuestion;
+  return `${currentQuestion.trim()}\n\n图形信息：\n${diagramDescription.trim()}`;
 }
