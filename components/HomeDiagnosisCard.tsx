@@ -72,7 +72,7 @@ export default function HomeDiagnosisCard() {
     const file = event.target.files?.[0] || null;
     setImageFile(file);
     setImageName(file?.name || "");
-    setMessage(file ? "图片已准备好。普通题点自动识题；有图像、坐标图、装置图时点图形题人工直接判断。" : "");
+    setMessage(file ? "图片已准备好。普通题点自动识题；有图像、坐标图、装置图时点图形题。" : "");
     setError("");
   }
 
@@ -246,7 +246,7 @@ export default function HomeDiagnosisCard() {
           }}
           type="button"
         >
-          {ocrLoading && ocrMode === "enhance" ? "正在判断图形……" : "图形题人工直接判断"}
+          {ocrLoading && ocrMode === "enhance" ? "正在判断图形……" : "图形题"}
         </button>
       </div>
 
