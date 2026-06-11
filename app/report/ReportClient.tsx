@@ -235,16 +235,6 @@ export default function ReportClient() {
     <AppShell title="诊断报告">
       <style>{reportExportStyles}</style>
       <div className="lh-report-screen">
-        <section className="lh-card lh-report-export-actions" data-export-exclude="true">
-          <div className="lh-export-button-row">
-            <button className="lh-outline-button small" onClick={handlePrintReport} type="button">打印报告</button>
-            <button className="lh-outline-button small" disabled={exportLoading} onClick={handleExportReportImage} type="button">
-              {exportLoading ? "正在导出..." : "导出报告"}
-            </button>
-          </div>
-          {exportStatus ? <p className="lh-export-status">{exportStatus}</p> : null}
-        </section>
-
         <div className="lh-report-page">
           <main className="lh-report-main-column">
             <section className="lh-report-title-card">
@@ -344,9 +334,16 @@ export default function ReportClient() {
                   <div className="lh-compact-text">
                     <p>这道题暴露出你的薄弱点。点击下面按钮，系统会生成 3 道同类训练题，帮你检查自己是否真正掌握。</p>
                   </div>
-                  <button className="lh-primary-button" disabled={practiceLoading} onClick={handleGeneratePractice} type="button">
-                    {practiceLoading ? "正在生成针对练习..." : "开始针对练习"}
-                  </button>
+                  <div className="lh-practice-action-row" data-export-exclude="true">
+                    <button className="lh-primary-button" disabled={practiceLoading} onClick={handleGeneratePractice} type="button">
+                      {practiceLoading ? "正在生成针对练习..." : "开始针对练习"}
+                    </button>
+                    <button className="lh-outline-button" onClick={handlePrintReport} type="button">打印报告</button>
+                    <button className="lh-outline-button" disabled={exportLoading} onClick={handleExportReportImage} type="button">
+                      {exportLoading ? "正在导出..." : "导出报告"}
+                    </button>
+                  </div>
+                  {exportStatus ? <p className="lh-export-status">{exportStatus}</p> : null}
                   {practiceError ? <p className="lh-warning-note">{practiceError}</p> : null}
                 </div>
               ) : (
@@ -629,29 +626,21 @@ function hashString(value: string) {
 }
 
 const reportExportStyles = `
-.lh-report-export-actions {
-  align-items: center;
-  display: flex;
-  gap: 16px;
-  justify-content: center;
-  margin-bottom: 18px;
-}
-.lh-export-button-row {
+.lh-practice-action-row {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  justify-content: center;
-  width: 100%;
+  margin-top: 12px;
 }
-.lh-export-button-row .lh-outline-button {
-  flex: 1 1 160px;
+.lh-practice-action-row .lh-primary-button,
+.lh-practice-action-row .lh-outline-button {
+  flex: 1 1 150px;
+  min-width: 0;
 }
 .lh-export-status {
   color: #047857 !important;
-  flex-basis: 100%;
   font-weight: 800;
-  margin: 0 !important;
-  text-align: center;
+  margin: 12px 0 0 !important;
 }
 .lh-print-export-node {
   background: #ffffff;
@@ -746,11 +735,8 @@ const reportExportStyles = `
   margin: 4px 0 0;
 }
 @media (max-width: 760px) {
-  .lh-report-export-actions {
-    align-items: stretch;
-  }
-  .lh-export-button-row {
-    justify-content: stretch;
+  .lh-practice-action-row {
+    display: grid;
   }
 }
 @media print {
