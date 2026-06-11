@@ -58,7 +58,7 @@ export default function BrandLogo({ compact = false }: BrandLogoProps) {
             }}
           />
         ) : null}
-        {!compact ? <small>AI错因陪练系统</small> : null}
+        {!compact ? <small>AI错因陪练智能体</small> : null}
       </span>
     </Link>
   );
