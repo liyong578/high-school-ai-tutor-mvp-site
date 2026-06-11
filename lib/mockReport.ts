@@ -2,7 +2,7 @@ import type { PracticeQuestion, StudyReport, Subject } from "@/lib/types";
 
 export function mockReport(subject: Subject, chapter = "不确定"): StudyReport {
   const isChemistry = subject === "chemistry";
-  const tags = isChemistry ? ["平衡移动判断错误", "条件变化忽略"] : ["公式套错", "正负号错误", "电场/磁场方向错误"];
+  const tags = isChemistry ? ["反应条件判断", "概念混淆"] : ["公式使用问题", "过程分析问题", "概念理解问题"];
 
   return {
     topicCard: {
