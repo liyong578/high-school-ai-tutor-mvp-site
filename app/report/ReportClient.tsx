@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
 import FormulaRenderer from "@/components/FormulaRenderer";
 import ToolboxCard from "@/components/ToolboxCard";
@@ -34,6 +34,9 @@ export default function ReportClient() {
   const [practiceStates, setPracticeStates] = useState<Record<string, PracticeState>>({});
   const [practiceLoading, setPracticeLoading] = useState(false);
   const [practiceError, setPracticeError] = useState("");
+  const [exportLoading, setExportLoading] = useState(false);
+  const [exportStatus, setExportStatus] = useState("");
+  const exportReportRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const stored = sessionStorage.getItem("latestStudyReport");
@@ -82,6 +85,63 @@ export default function ReportClient() {
       ...current,
       [id]: { ...(current[id] || defaultPracticeState), ...patch }
     }));
+  }
+
+  function handlePrintReport() {
+    window.print();
+  }
+
+  async function handleCopyParentSummary() {
+    if (!currentReport) return;
+    const text = buildParentSummaryText(currentReport);
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        copyTextWithFallback(text);
+      }
+      setExportStatus("家长摘要已复制，可以发给家长。只包含学习反馈内容。");
+    } catch {
+      try {
+        copyTextWithFallback(text);
+        setExportStatus("家长摘要已复制，可以发给家长。只包含学习反馈内容。");
+      } catch {
+        setExportStatus("复制失败，请稍后再试。");
+      }
+    }
+  }
+
+  async function handleExportReportImage() {
+    if (!exportReportRef.current || exportLoading) return;
+
+    setExportLoading(true);
+    setExportStatus("正在生成报告长图...");
+
+    try {
+      const { toPng } = await import("html-to-image");
+      const dataUrl = await toPng(exportReportRef.current, {
+        backgroundColor: "#ffffff",
+        cacheBust: true,
+        pixelRatio: 2,
+        style: {
+          left: "0",
+          position: "static",
+          top: "0"
+        }
+      });
+      const link = document.createElement("a");
+      link.download = `练会物化-错因诊断报告-${Date.now()}.png`;
+      link.href = dataUrl;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setExportStatus("报告长图已生成，老师可保存后发给家长。");
+    } catch {
+      setExportStatus("长图生成失败，请稍后再试。");
+    } finally {
+      setExportLoading(false);
+    }
   }
 
   async function handleGeneratePractice() {
@@ -193,142 +253,226 @@ export default function ReportClient() {
 
   return (
     <AppShell title="诊断报告">
-      <div className="lh-report-page">
-        <main className="lh-report-main-column">
-          <section className="lh-report-title-card">
-            <p className="lh-kicker">错题诊断报告</p>
-            <h2>这道错题的关键，不只是答案。</h2>
-            <p>下面按考点、错因、概念、解题路径展开看。看完后，可以再生成三道针对练习。</p>
-          </section>
+      <style>{reportExportStyles}</style>
+      <div className="lh-report-screen">
+        <section className="lh-card lh-report-export-actions" data-export-exclude="true">
+          <div>
+            <strong>报告导出与分享</strong>
+            <p>面向老师和家长的报告操作，不包含识题过程和调试信息。</p>
+          </div>
+          <div className="lh-export-button-row">
+            <button className="lh-outline-button small" onClick={handlePrintReport} type="button">打印A4报告</button>
+            <button className="lh-outline-button small" disabled={exportLoading} onClick={handleExportReportImage} type="button">
+              {exportLoading ? "正在导出..." : "导出报告长图"}
+            </button>
+            <button className="lh-primary-button small" onClick={handleCopyParentSummary} type="button">复制家长摘要</button>
+          </div>
+          {exportStatus ? <p className="lh-export-status">{exportStatus}</p> : null}
+        </section>
 
-          {isChoiceAnswerVisible(currentReport.choiceAnswer)
-            ? <ChoiceAnswerCard choiceAnswer={currentReport.choiceAnswer} />
-            : <ReferenceAnswerCard report={currentReport} />}
+        <div className="lh-report-page">
+          <main className="lh-report-main-column">
+            <section className="lh-report-title-card">
+              <p className="lh-kicker">错题诊断报告</p>
+              <h2>这道错题的关键，不只是答案。</h2>
+              <p>下面按考点、错因、概念、解题路径展开看。看完后，可以再生成三道针对练习。</p>
+            </section>
 
-          {shouldShowDiagramCard ? (
-            <section className="lh-card lh-diagram-card">
-              <div className="lh-section-head compact">
-                <h2>图形信息</h2>
-                <p>保留原题图片和文字化图形描述，方便对照理解。</p>
-              </div>
-              {originalImagePreview ? (
-                <div className="lh-diagram-preview">
-                  <img alt="原题图片预览" src={originalImagePreview} />
+            {isChoiceAnswerVisible(currentReport.choiceAnswer)
+              ? <ChoiceAnswerCard choiceAnswer={currentReport.choiceAnswer} />
+              : <ReferenceAnswerCard report={currentReport} />}
+
+            {shouldShowDiagramCard ? (
+              <section className="lh-card lh-diagram-card">
+                <div className="lh-section-head compact">
+                  <h2>图形信息</h2>
+                  <p>保留原题图片和文字化图形描述，方便对照理解。</p>
                 </div>
-              ) : null}
-              <div className="lh-compact-text">
-                <FormulaRenderer text={diagramDescription} />
+                {originalImagePreview ? (
+                  <div className="lh-diagram-preview">
+                    <img alt="原题图片预览" src={originalImagePreview} />
+                  </div>
+                ) : null}
+                <div className="lh-compact-text">
+                  <FormulaRenderer text={diagramDescription} />
+                </div>
+              </section>
+            ) : null}
+
+            <section className="lh-card lh-report-main-card">
+              <div className="lh-section-head compact">
+                <h2>本题考什么</h2>
+                <p>先把题目归到正确的知识位置。</p>
+              </div>
+              <div className="lh-stat-grid compact">
+                <InfoTile label="年级" value={reportGrade} icon="级" />
+                <InfoTile label="科目" value={currentReport.topicCard.subject} icon="科" />
+                <InfoTile label="章节" value={currentReport.topicCard.chapter} icon="章" />
+                <InfoTile label="知识点" value={currentReport.topicCard.knowledgePoints.join("、")} icon="点" />
+                <InfoTile label="难度" value={currentReport.topicCard.difficulty} icon="阶" />
               </div>
             </section>
-          ) : null}
 
-          <section className="lh-card lh-report-main-card">
-            <div className="lh-section-head compact">
-              <h2>本题考什么</h2>
-              <p>先把题目归到正确的知识位置。</p>
-            </div>
-            <div className="lh-stat-grid compact">
-              <InfoTile label="年级" value={reportGrade} icon="级" />
-              <InfoTile label="科目" value={currentReport.topicCard.subject} icon="科" />
-              <InfoTile label="章节" value={currentReport.topicCard.chapter} icon="章" />
-              <InfoTile label="知识点" value={currentReport.topicCard.knowledgePoints.join("、")} icon="点" />
-              <InfoTile label="难度" value={currentReport.topicCard.difficulty} icon="阶" />
-            </div>
-          </section>
-
-          <section className="lh-card lh-mistake-card">
-            <div className="lh-section-head compact">
-              <h2>你为什么会错</h2>
-              <p>先定位错因，再决定怎么补。</p>
-            </div>
-            <div className="lh-tags">
-              {currentReport.errorDiagnosis.tags.map((tag) => <span key={tag}>{tag}</span>)}
-            </div>
-            <div className="lh-compact-text">
-              <p><FormulaRenderer text={currentReport.errorDiagnosis.reason} /></p>
-              <p><strong>正确理解：</strong><FormulaRenderer inline text={currentReport.errorDiagnosis.correctUnderstanding} /></p>
-              <p><strong>下次怎么避免：</strong><FormulaRenderer inline text={currentReport.errorDiagnosis.fixMethod} /></p>
-            </div>
-          </section>
-
-          <section className="lh-card lh-concept-card">
-            <div className="lh-section-head compact">
-              <h2>正确理解 / 概念讲解</h2>
-              <p><FormulaRenderer text={currentReport.conceptCard.oneSentence} /></p>
-            </div>
-            <div className="lh-concept-grid">
-              <div><strong>生活类比</strong><p><FormulaRenderer text={currentReport.conceptCard.lifeAnalogy} /></p></div>
-              <div><strong>公式含义</strong><p><FormulaRenderer text={currentReport.conceptCard.formulaMeaning} /></p></div>
-              <div><strong>考试怎么考</strong><p><FormulaRenderer text={currentReport.conceptCard.examFocus} /></p></div>
-            </div>
-            <div className="lh-tags warning">
-              {currentReport.conceptCard.commonMistakes.map((item) => <span key={item}><FormulaRenderer inline text={item} /></span>)}
-            </div>
-          </section>
-
-          <section className="lh-card lh-steps-card">
-            <div className="lh-section-head compact">
-              <h2>解题路径</h2>
-              <p>把题目拆成可执行的短步骤。</p>
-            </div>
-            <ol className="lh-step-list compact">
-              {currentReport.solutionSteps.map((step, index) => (
-                <li key={step.name}>
-                  <span>{index + 1}</span>
-                  <div><strong>{step.name}</strong><p><FormulaRenderer text={step.content} /></p></div>
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          <section className="lh-card lh-practice-card">
-            <div className="lh-section-head compact">
-              <h2>同类题训练 / 三道陪练题</h2>
-              <p>先尝试，再看提示，最后看完整解析。</p>
-            </div>
-
-            {practiceQuestions.length === 0 ? (
-              <div className="lh-practice-empty-state">
-                <div className="lh-compact-text">
-                  <p>这道题暴露出你的薄弱点。点击下面按钮，系统会生成 3 道同类训练题，帮你检查自己是否真正掌握。</p>
-                </div>
-                <button className="lh-primary-button" disabled={practiceLoading} onClick={handleGeneratePractice} type="button">
-                  {practiceLoading ? "正在生成针对练习..." : "开始针对练习"}
-                </button>
-                {practiceError ? <p className="lh-warning-note">{practiceError}</p> : null}
+            <section className="lh-card lh-mistake-card">
+              <div className="lh-section-head compact">
+                <h2>你为什么会错</h2>
+                <p>先定位错因，再决定怎么补。</p>
               </div>
-            ) : (
-              <>
-                <div className="lh-practice-cards">
-                  {practiceQuestions.map((item, index) => {
-                    const itemId = item.id || `practice-${index + 1}`;
-                    const normalizedItem = { ...item, id: itemId };
-                    return (
-                      <PracticeQuestionCard
-                        item={normalizedItem}
-                        key={itemId}
-                        onSubmit={() => handlePracticeSubmit(normalizedItem)}
-                        state={practiceStates[itemId] || defaultPracticeState}
-                        updateState={(patch) => updatePracticeState(itemId, patch)}
-                      />
-                    );
-                  })}
+              <div className="lh-tags">
+                {currentReport.errorDiagnosis.tags.map((tag) => <span key={tag}>{tag}</span>)}
+              </div>
+              <div className="lh-compact-text">
+                <p><FormulaRenderer text={currentReport.errorDiagnosis.reason} /></p>
+                <p><strong>正确理解：</strong><FormulaRenderer inline text={currentReport.errorDiagnosis.correctUnderstanding} /></p>
+                <p><strong>下次怎么避免：</strong><FormulaRenderer inline text={currentReport.errorDiagnosis.fixMethod} /></p>
+              </div>
+            </section>
+
+            <section className="lh-card lh-concept-card">
+              <div className="lh-section-head compact">
+                <h2>正确理解 / 概念讲解</h2>
+                <p><FormulaRenderer text={currentReport.conceptCard.oneSentence} /></p>
+              </div>
+              <div className="lh-concept-grid">
+                <div><strong>生活类比</strong><p><FormulaRenderer text={currentReport.conceptCard.lifeAnalogy} /></p></div>
+                <div><strong>公式含义</strong><p><FormulaRenderer text={currentReport.conceptCard.formulaMeaning} /></p></div>
+                <div><strong>考试怎么考</strong><p><FormulaRenderer text={currentReport.conceptCard.examFocus} /></p></div>
+              </div>
+              <div className="lh-tags warning">
+                {currentReport.conceptCard.commonMistakes.map((item) => <span key={item}><FormulaRenderer inline text={item} /></span>)}
+              </div>
+            </section>
+
+            <section className="lh-card lh-steps-card">
+              <div className="lh-section-head compact">
+                <h2>解题路径</h2>
+                <p>把题目拆成可执行的短步骤。</p>
+              </div>
+              <ol className="lh-step-list compact">
+                {currentReport.solutionSteps.map((step, index) => (
+                  <li key={step.name}>
+                    <span>{index + 1}</span>
+                    <div><strong>{step.name}</strong><p><FormulaRenderer text={step.content} /></p></div>
+                  </li>
+                ))}
+              </ol>
+            </section>
+
+            <section className="lh-card lh-practice-card">
+              <div className="lh-section-head compact">
+                <h2>同类题训练 / 三道陪练题</h2>
+                <p>先尝试，再看提示，最后看完整解析。</p>
+              </div>
+
+              {practiceQuestions.length === 0 ? (
+                <div className="lh-practice-empty-state">
+                  <div className="lh-compact-text">
+                    <p>这道题暴露出你的薄弱点。点击下面按钮，系统会生成 3 道同类训练题，帮你检查自己是否真正掌握。</p>
+                  </div>
+                  <button className="lh-primary-button" disabled={practiceLoading} onClick={handleGeneratePractice} type="button">
+                    {practiceLoading ? "正在生成针对练习..." : "开始针对练习"}
+                  </button>
+                  {practiceError ? <p className="lh-warning-note">{practiceError}</p> : null}
                 </div>
-                {practiceError ? <p className="lh-warning-note">{practiceError}</p> : null}
-              </>
-            )}
-          </section>
-        </main>
+              ) : (
+                <>
+                  <div className="lh-practice-cards">
+                    {practiceQuestions.map((item, index) => {
+                      const itemId = item.id || `practice-${index + 1}`;
+                      const normalizedItem = { ...item, id: itemId };
+                      return (
+                        <PracticeQuestionCard
+                          item={normalizedItem}
+                          key={itemId}
+                          onSubmit={() => handlePracticeSubmit(normalizedItem)}
+                          state={practiceStates[itemId] || defaultPracticeState}
+                          updateState={(patch) => updatePracticeState(itemId, patch)}
+                        />
+                      );
+                    })}
+                  </div>
+                  {practiceError ? <p className="lh-warning-note">{practiceError}</p> : null}
+                </>
+              )}
+            </section>
+          </main>
 
-        <aside className="lh-report-summary-column">
-          <ParentSummaryCard report={currentReport} />
-        </aside>
+          <aside className="lh-report-summary-column">
+            <ParentSummaryCard report={currentReport} />
+          </aside>
+        </div>
+
+        <div className="lh-report-toolbox-wrap">
+          <ToolboxCard />
+        </div>
       </div>
 
-      <div className="lh-report-toolbox-wrap">
-        <ToolboxCard />
-      </div>
+      <FormalExportReport refNode={exportReportRef} report={currentReport} reportGrade={reportGrade} />
     </AppShell>
+  );
+}
+
+function FormalExportReport({ refNode, report, reportGrade }: { refNode: React.RefObject<HTMLDivElement>; report: StudyReport; reportGrade: Grade }) {
+  return (
+    <div className="lh-print-export-node" ref={refNode}>
+      <div className="lh-export-brand-row">
+        <div>
+          <p className="lh-export-brand">练会物化 · AI错因陪练智能体</p>
+          <h1>AI错因诊断报告</h1>
+        </div>
+        <span>家长沟通版</span>
+      </div>
+
+      <section className="lh-export-section">
+        <h2>学生信息</h2>
+        <div className="lh-export-info-grid">
+          <ExportInfo label="年级" value={reportGrade} />
+          <ExportInfo label="科目" value={report.topicCard.subject} />
+          <ExportInfo label="难度" value={report.topicCard.difficulty} />
+        </div>
+      </section>
+
+      <section className="lh-export-section">
+        <h2>知识点</h2>
+        <p><FormulaRenderer text={`${report.topicCard.chapter}｜${report.topicCard.knowledgePoints.join("、")}`} /></p>
+      </section>
+
+      <section className="lh-export-section">
+        <h2>错因类型</h2>
+        <div className="lh-tags compact">{report.errorDiagnosis.tags.map((tag) => <span key={tag}>{tag}</span>)}</div>
+      </section>
+
+      <section className="lh-export-section">
+        <h2>为什么会错</h2>
+        <p><FormulaRenderer text={report.errorDiagnosis.reason} /></p>
+        <p><strong>正确理解：</strong><FormulaRenderer inline text={report.errorDiagnosis.correctUnderstanding} /></p>
+        <p><strong>下次避免：</strong><FormulaRenderer inline text={report.errorDiagnosis.fixMethod} /></p>
+      </section>
+
+      <section className="lh-export-section lh-export-parent-summary">
+        <h2>家长摘要</h2>
+        <p><FormulaRenderer text={getParentSummary(report)} /></p>
+      </section>
+
+      <section className="lh-export-section">
+        <h2>推荐训练方向</h2>
+        <p><FormulaRenderer text={report.reviewAdvice.trainingDirection || report.reviewAdvice.nextStep} /></p>
+      </section>
+
+      <section className="lh-export-contact">
+        <strong>机构联系方式</strong>
+        <p>老师可在发送前补充校区、电话或微信。</p>
+      </section>
+    </div>
+  );
+}
+
+function ExportInfo({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <small>{label}</small>
+      <strong><FormulaRenderer inline text={value} /></strong>
+    </div>
   );
 }
 
@@ -441,7 +585,7 @@ function ParentSummaryCard({ report }: { report: StudyReport }) {
         <h2>家长摘要</h2>
         <p>家长也能快速看懂的学习反馈。</p>
       </div>
-      <p><FormulaRenderer text={report.reviewAdvice.parentSummary || `孩子本次主要卡在【${report.reviewAdvice.weakPoint}】，建议先回看错因和概念，再生成 3 道同类题练习。`} /></p>
+      <p><FormulaRenderer text={getParentSummary(report)} /></p>
       <div className="lh-summary-stack">
         <div>
           <strong>错因标签</strong>
@@ -484,6 +628,32 @@ function getReferenceAnswer(report: StudyReport) {
   return { finalAnswer, reason };
 }
 
+function getParentSummary(report: StudyReport) {
+  return report.reviewAdvice.parentSummary || `孩子本次主要卡在【${report.reviewAdvice.weakPoint}】，建议先回看错因和概念，再生成 3 道同类题练习。`;
+}
+
+function buildParentSummaryText(report: StudyReport) {
+  return [
+    "【练会物化 · 家长摘要】",
+    getParentSummary(report),
+    `错因类型：${report.errorDiagnosis.tags.join("、")}`,
+    `薄弱点：${report.reviewAdvice.weakPoint}`,
+    `推荐训练方向：${report.reviewAdvice.trainingDirection || report.reviewAdvice.nextStep}`
+  ].filter(Boolean).join("\n");
+}
+
+function copyTextWithFallback(text: string) {
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "true");
+  textarea.style.position = "fixed";
+  textarea.style.left = "-9999px";
+  document.body.appendChild(textarea);
+  textarea.select();
+  document.execCommand("copy");
+  textarea.remove();
+}
+
 function findStepContent(report: StudyReport, keywords: string[]) {
   return report.solutionSteps.find((step) => keywords.some((keyword) => step.name.includes(keyword)))?.content || "";
 }
@@ -504,3 +674,171 @@ function hashString(value: string) {
   }
   return hash.toString(16);
 }
+
+const reportExportStyles = `
+.lh-report-export-actions {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+.lh-report-export-actions p {
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 4px 0 0;
+}
+.lh-export-button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+.lh-export-status {
+  color: #047857 !important;
+  flex-basis: 100%;
+  font-weight: 800;
+  margin: 0 !important;
+  text-align: right;
+}
+.lh-print-export-node {
+  background: #ffffff;
+  color: #0f172a;
+  font-family: Arial, "Microsoft YaHei", "PingFang SC", sans-serif;
+  left: -10000px;
+  line-height: 1.72;
+  padding: 36px;
+  pointer-events: none;
+  position: fixed;
+  top: 0;
+  width: 794px;
+  z-index: -1;
+}
+.lh-print-export-node h1, .lh-print-export-node h2, .lh-print-export-node p {
+  margin-top: 0;
+}
+.lh-export-brand-row {
+  align-items: flex-start;
+  border-bottom: 2px solid #dbe7f5;
+  display: flex;
+  gap: 18px;
+  justify-content: space-between;
+  margin-bottom: 22px;
+  padding-bottom: 18px;
+}
+.lh-export-brand {
+  color: #2563eb;
+  font-weight: 900;
+  margin-bottom: 8px;
+}
+.lh-export-brand-row h1 {
+  color: #08245c;
+  font-size: 30px;
+  line-height: 1.2;
+  margin-bottom: 0;
+}
+.lh-export-brand-row > span {
+  background: #eaf3ff;
+  border-radius: 999px;
+  color: #2563eb;
+  font-weight: 900;
+  padding: 8px 12px;
+  white-space: nowrap;
+}
+.lh-export-section {
+  border: 1px solid #dbe7f5;
+  border-radius: 8px;
+  margin-bottom: 14px;
+  padding: 16px;
+}
+.lh-export-section h2 {
+  color: #0f172a;
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+.lh-export-section p {
+  color: #334155;
+  margin-bottom: 8px;
+}
+.lh-export-info-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.lh-export-info-grid div {
+  background: #f8fbff;
+  border: 1px solid #e4eefb;
+  border-radius: 8px;
+  padding: 12px;
+}
+.lh-export-info-grid small {
+  color: #64748b;
+  display: block;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+.lh-export-info-grid strong {
+  color: #0f172a;
+}
+.lh-export-parent-summary {
+  background: #f8fbff;
+}
+.lh-export-contact {
+  background: #fff7ed;
+  border: 1px dashed #fdba74;
+  border-radius: 8px;
+  color: #9a3412;
+  padding: 16px;
+}
+.lh-export-contact p {
+  margin: 4px 0 0;
+}
+@media (max-width: 760px) {
+  .lh-report-export-actions {
+    align-items: stretch;
+    display: grid;
+  }
+  .lh-export-button-row {
+    justify-content: stretch;
+  }
+  .lh-export-button-row .lh-primary-button,
+  .lh-export-button-row .lh-outline-button {
+    flex: 1 1 150px;
+  }
+  .lh-export-status {
+    text-align: left;
+  }
+}
+@media print {
+  @page {
+    margin: 14mm;
+    size: A4;
+  }
+  body {
+    background: #ffffff !important;
+  }
+  .lh-sidebar,
+  .lh-header,
+  .lh-report-screen {
+    display: none !important;
+  }
+  .lh-app-shell {
+    background: #ffffff !important;
+    display: block !important;
+    min-height: auto !important;
+  }
+  .lh-content {
+    padding: 0 !important;
+  }
+  .lh-print-export-node {
+    box-shadow: none !important;
+    left: auto !important;
+    padding: 0 !important;
+    pointer-events: auto !important;
+    position: static !important;
+    top: auto !important;
+    width: auto !important;
+    z-index: auto !important;
+  }
+}
+`;
