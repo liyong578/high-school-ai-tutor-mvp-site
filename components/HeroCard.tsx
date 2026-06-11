@@ -18,13 +18,14 @@ export default function HeroCard() {
             WebkitBackgroundClip: "text",
             color: "transparent",
             display: "inline-flex",
-            fontSize: "26px",
+            fontSize: "clamp(18px, 4.4vw, 26px)",
             fontWeight: 950,
-            gap: "10px",
+            gap: "8px",
             letterSpacing: "0.2px",
-            lineHeight: 1.22,
+            lineHeight: 1.15,
             marginBottom: "12px",
-            textShadow: "0 10px 28px rgba(16, 185, 129, 0.16)"
+            textShadow: "0 10px 28px rgba(16, 185, 129, 0.16)",
+            whiteSpace: "nowrap"
           }}
         >
           <span
