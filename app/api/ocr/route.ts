@@ -104,46 +104,17 @@ export async function POST(request: Request) {
     const imageDataUrl = `data:${file.type};base64,${bytes.toString("base64")}`;
     console.info("[OCR] base64 data url length:", imageDataUrl.length);
 
-    let result: OcrLikeResult = enhanceTriggered
+    const result: OcrLikeResult = enhanceTriggered
       ? await enhanceDiagramImage(imageDataUrl, requestStartedAt)
       : await recognizeQuestionImage(
         { imageDataUrl, mimeType: file.type, imageByteSize: file.size },
         { forceVision }
       );
 
-    const initialTencentDurationMs = result.tencentDurationMs || 0;
-    const initialTencentTextLength = result.tencentTextLength || (result.extractedText || "").length;
-    const autoEnhanceReason = recognitionMode === "auto" && result.success
-      ? getAutoDiagramEnhanceReason(result.extractedText || "")
-      : "";
-    let autoEnhanceUsed = false;
-
-    console.info(`[OCR] autoDiagramEnhanceReason=${autoEnhanceReason || "none"}`);
-
-    if (autoEnhanceReason) {
-      console.info("[OCR] calling vision fallback");
-      const enhancedResult = await enhanceDiagramImage(imageDataUrl, requestStartedAt);
-      if (enhancedResult.success && enhancedResult.extractedText) {
-        autoEnhanceUsed = true;
-        result = {
-          ...enhancedResult,
-          fallbackUsed: true,
-          fallbackReason: `auto_diagram_enhance:${autoEnhanceReason}`,
-          tencentDurationMs: initialTencentDurationMs,
-          tencentTextLength: initialTencentTextLength,
-          hasOptions: true,
-          isGoodEnough: true,
-          quality: "good"
-        };
-      } else {
-        console.info("[OCR] diagram enhance failed, returning fast OCR text");
-      }
-    }
-
     const totalDurationMs = Date.now() - requestStartedAt;
     const diagramDescription = extractDiagramDescription(result.extractedText || "");
-    const hasDiagramSuspected = recognitionMode === "auto" && !autoEnhanceUsed ? shouldSuggestDiagramEnhancement(result.extractedText || "") : false;
-    const enhancedText = enhanceTriggered || autoEnhanceUsed ? result.extractedText : undefined;
+    const hasDiagramSuspected = recognitionMode === "auto" ? shouldSuggestDiagramEnhancement(result.extractedText || "") : false;
+    const enhancedText = enhanceTriggered ? result.extractedText : undefined;
 
     console.info(`[OCR] tencentDurationMs=${result.tencentDurationMs || 0}`);
     console.info(`[OCR] tencentTextLength=${result.tencentTextLength || 0}`);
@@ -154,9 +125,9 @@ export async function POST(request: Request) {
     console.info(`[OCR] fallbackReason=${result.fallbackReason || "none"}`);
     console.info(`[OCR] hasDiagramSuspected=${hasDiagramSuspected ? "true" : "false"}`);
     console.info(`[OCR] enhanceTriggered=${enhanceTriggered ? "true" : "false"}`);
-    console.info(`[OCR] autoEnhanceUsed=${autoEnhanceUsed ? "true" : "false"}`);
+    console.info("[OCR] autoEnhanceUsed=false");
     console.info(`[OCR] diagramDescriptionLength=${diagramDescription.length}`);
-    console.info(`[OCR] enhanceDurationMs=${enhanceTriggered || autoEnhanceUsed ? totalDurationMs : 0}`);
+    console.info(`[OCR] enhanceDurationMs=${enhanceTriggered ? totalDurationMs : 0}`);
     console.info(`[OCR] totalDurationMs=${totalDurationMs}`);
 
     if (!result.success) {
@@ -193,7 +164,7 @@ export async function POST(request: Request) {
       enhancedText,
       diagramDescription,
       hasDiagramSuspected,
-      userMessage: enhanceTriggered || autoEnhanceUsed ? "图形内容已补充，请检查是否完整。" : undefined,
+      userMessage: enhanceTriggered ? "图形内容已补充，请检查是否完整。" : undefined,
       subjectGuess: result.subjectGuess || "unknown",
       provider: result.provider,
       model: result.model,
@@ -333,14 +304,6 @@ async function enhanceDiagramImage(imageDataUrl: string, startedAt: number): Pro
 
 function shouldSuggestDiagramEnhancement(text: string) {
   return Boolean(getDiagramSignal(text));
-}
-
-function getAutoDiagramEnhanceReason(text: string) {
-  const signal = getDiagramSignal(text);
-  if (!signal) return "";
-  if (signal.noisyOptionGraph || signal.tooManySingleMarks || signal.scatteredOptions) return signal.reason;
-  if (signal.diagramKeyword && (signal.singleCharRatio >= 0.18 || signal.singleCharLines >= 4 || signal.manyAxisMarks)) return signal.reason;
-  return "";
 }
 
 function getDiagramSignal(text: string) {
