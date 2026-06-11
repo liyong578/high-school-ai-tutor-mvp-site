@@ -27,7 +27,7 @@ export default function AppSidebar() {
       </nav>
       <div className="lh-side-card">
         <strong>练会物化</strong>
-        <p>AI错因陪练系统</p>
+        <p>AI错因陪练智能体</p>
       </div>
       <div className="lh-student-card">
         <span className="lh-avatar">高</span>
