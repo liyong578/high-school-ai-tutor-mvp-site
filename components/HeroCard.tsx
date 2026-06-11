@@ -18,11 +18,11 @@ export default function HeroCard() {
             WebkitBackgroundClip: "text",
             color: "transparent",
             display: "inline-flex",
-            fontSize: "clamp(18px, 4.4vw, 26px)",
+            fontSize: "clamp(22px, 5vw, 26px)",
             fontWeight: 950,
-            gap: "8px",
-            letterSpacing: "0.2px",
-            lineHeight: 1.15,
+            gap: "6px",
+            letterSpacing: 0,
+            lineHeight: 1.12,
             marginBottom: "12px",
             textShadow: "0 10px 28px rgba(16, 185, 129, 0.16)",
             whiteSpace: "nowrap"
@@ -36,8 +36,8 @@ export default function HeroCard() {
               boxShadow: "0 8px 18px rgba(16, 185, 129, 0.28)",
               display: "inline-block",
               flex: "0 0 auto",
-              height: "30px",
-              width: "9px"
+              height: "28px",
+              width: "8px"
             }}
           />
           练会物化 · AI错因陪练智能体
