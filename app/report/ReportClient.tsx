@@ -628,19 +628,35 @@ function hashString(value: string) {
 const reportExportStyles = `
 .lh-practice-action-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  flex-wrap: nowrap;
+  gap: 6px;
   margin-top: 12px;
+  width: 100%;
 }
 .lh-practice-action-row .lh-primary-button,
 .lh-practice-action-row .lh-outline-button {
-  flex: 1 1 150px;
+  border-radius: 7px;
+  font-size: 14px;
+  min-height: 38px;
   min-width: 0;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.lh-practice-action-row .lh-primary-button {
+  flex: 1.35 1 0;
+}
+.lh-practice-action-row .lh-outline-button {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  box-shadow: none;
+  color: #334155;
+  flex: 1 1 0;
 }
 .lh-export-status {
   color: #047857 !important;
+  font-size: 14px;
   font-weight: 800;
-  margin: 12px 0 0 !important;
+  margin: 10px 0 0 !important;
 }
 .lh-print-export-node {
   background: #ffffff;
@@ -734,9 +750,15 @@ const reportExportStyles = `
 .lh-export-contact p {
   margin: 4px 0 0;
 }
-@media (max-width: 760px) {
+@media (max-width: 380px) {
   .lh-practice-action-row {
-    display: grid;
+    gap: 4px;
+  }
+  .lh-practice-action-row .lh-primary-button,
+  .lh-practice-action-row .lh-outline-button {
+    font-size: 13px;
+    min-height: 36px;
+    padding: 0 5px;
   }
 }
 @media print {
