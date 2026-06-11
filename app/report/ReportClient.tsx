@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { RefObject } from "react";
 import AppShell from "@/components/AppShell";
 import FormulaRenderer from "@/components/FormulaRenderer";
 import ToolboxCard from "@/components/ToolboxCard";
@@ -89,27 +90,6 @@ export default function ReportClient() {
 
   function handlePrintReport() {
     window.print();
-  }
-
-  async function handleCopyParentSummary() {
-    if (!currentReport) return;
-    const text = buildParentSummaryText(currentReport);
-
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        copyTextWithFallback(text);
-      }
-      setExportStatus("家长摘要已复制，可以发给家长。只包含学习反馈内容。");
-    } catch {
-      try {
-        copyTextWithFallback(text);
-        setExportStatus("家长摘要已复制，可以发给家长。只包含学习反馈内容。");
-      } catch {
-        setExportStatus("复制失败，请稍后再试。");
-      }
-    }
   }
 
   async function handleExportReportImage() {
@@ -256,16 +236,11 @@ export default function ReportClient() {
       <style>{reportExportStyles}</style>
       <div className="lh-report-screen">
         <section className="lh-card lh-report-export-actions" data-export-exclude="true">
-          <div>
-            <strong>报告导出与分享</strong>
-            <p>面向老师和家长的报告操作，不包含识题过程和调试信息。</p>
-          </div>
           <div className="lh-export-button-row">
             <button className="lh-outline-button small" onClick={handlePrintReport} type="button">打印A4报告</button>
             <button className="lh-outline-button small" disabled={exportLoading} onClick={handleExportReportImage} type="button">
               {exportLoading ? "正在导出..." : "导出报告长图"}
             </button>
-            <button className="lh-primary-button small" onClick={handleCopyParentSummary} type="button">复制家长摘要</button>
           </div>
           {exportStatus ? <p className="lh-export-status">{exportStatus}</p> : null}
         </section>
@@ -412,7 +387,7 @@ export default function ReportClient() {
   );
 }
 
-function FormalExportReport({ refNode, report, reportGrade }: { refNode: React.RefObject<HTMLDivElement>; report: StudyReport; reportGrade: Grade }) {
+function FormalExportReport({ refNode, report, reportGrade }: { refNode: RefObject<HTMLDivElement>; report: StudyReport; reportGrade: Grade }) {
   return (
     <div className="lh-print-export-node" ref={refNode}>
       <div className="lh-export-brand-row">
@@ -632,28 +607,6 @@ function getParentSummary(report: StudyReport) {
   return report.reviewAdvice.parentSummary || `孩子本次主要卡在【${report.reviewAdvice.weakPoint}】，建议先回看错因和概念，再生成 3 道同类题练习。`;
 }
 
-function buildParentSummaryText(report: StudyReport) {
-  return [
-    "【练会物化 · 家长摘要】",
-    getParentSummary(report),
-    `错因类型：${report.errorDiagnosis.tags.join("、")}`,
-    `薄弱点：${report.reviewAdvice.weakPoint}`,
-    `推荐训练方向：${report.reviewAdvice.trainingDirection || report.reviewAdvice.nextStep}`
-  ].filter(Boolean).join("\n");
-}
-
-function copyTextWithFallback(text: string) {
-  const textarea = document.createElement("textarea");
-  textarea.value = text;
-  textarea.setAttribute("readonly", "true");
-  textarea.style.position = "fixed";
-  textarea.style.left = "-9999px";
-  document.body.appendChild(textarea);
-  textarea.select();
-  document.execCommand("copy");
-  textarea.remove();
-}
-
 function findStepContent(report: StudyReport, keywords: string[]) {
   return report.solutionSteps.find((step) => keywords.some((keyword) => step.name.includes(keyword)))?.content || "";
 }
@@ -680,26 +633,25 @@ const reportExportStyles = `
   align-items: center;
   display: flex;
   gap: 16px;
-  justify-content: space-between;
+  justify-content: center;
   margin-bottom: 18px;
-}
-.lh-report-export-actions p {
-  color: var(--muted);
-  line-height: 1.6;
-  margin: 4px 0 0;
 }
 .lh-export-button-row {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  justify-content: flex-end;
+  justify-content: center;
+  width: 100%;
+}
+.lh-export-button-row .lh-outline-button {
+  flex: 1 1 160px;
 }
 .lh-export-status {
   color: #047857 !important;
   flex-basis: 100%;
   font-weight: 800;
   margin: 0 !important;
-  text-align: right;
+  text-align: center;
 }
 .lh-print-export-node {
   background: #ffffff;
@@ -796,17 +748,9 @@ const reportExportStyles = `
 @media (max-width: 760px) {
   .lh-report-export-actions {
     align-items: stretch;
-    display: grid;
   }
   .lh-export-button-row {
     justify-content: stretch;
-  }
-  .lh-export-button-row .lh-primary-button,
-  .lh-export-button-row .lh-outline-button {
-    flex: 1 1 150px;
-  }
-  .lh-export-status {
-    text-align: left;
   }
 }
 @media print {
