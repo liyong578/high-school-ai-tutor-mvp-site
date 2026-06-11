@@ -39,7 +39,7 @@ export default function HeroCard() {
               width: "9px"
             }}
           />
-          练会物化 · AI错因陪练系统
+          练会物化 · AI错因陪练智能体
         </p>
         <h2 style={{ fontSize: "28px", lineHeight: 1.28 }}>
           不是搜答案，
