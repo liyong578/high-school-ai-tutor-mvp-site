@@ -70,6 +70,7 @@ export default function ReportClient() {
   const currentReport = report;
   const reportGrade = normalizeGrade(currentReport?.grade);
   const diagramDescription = currentReport?.diagramDescription?.trim() || "";
+  const shouldShowDiagramCard = hasUsefulDiagramDescription(diagramDescription);
   const practiceCacheKey = useMemo(() => (currentReport ? buildPracticeCacheKey(originalQuestion, currentReport) : ""), [originalQuestion, currentReport]);
 
   if (!currentReport) {
@@ -204,7 +205,7 @@ export default function ReportClient() {
             ? <ChoiceAnswerCard choiceAnswer={currentReport.choiceAnswer} />
             : <ReferenceAnswerCard report={currentReport} />}
 
-          {originalImagePreview || diagramDescription ? (
+          {shouldShowDiagramCard ? (
             <section className="lh-card lh-diagram-card">
               <div className="lh-section-head compact">
                 <h2>图形信息</h2>
@@ -215,11 +216,9 @@ export default function ReportClient() {
                   <img alt="原题图片预览" src={originalImagePreview} />
                 </div>
               ) : null}
-              {diagramDescription ? (
-                <div className="lh-compact-text">
-                  <FormulaRenderer text={diagramDescription} />
-                </div>
-              ) : null}
+              <div className="lh-compact-text">
+                <FormulaRenderer text={diagramDescription} />
+              </div>
             </section>
           ) : null}
 
@@ -464,6 +463,14 @@ function ParentSummaryCard({ report }: { report: StudyReport }) {
 
 function isChoiceAnswerVisible(choiceAnswer: StudyReport["choiceAnswer"]): choiceAnswer is ChoiceAnswer {
   return Boolean(choiceAnswer && (choiceAnswer.correctOption || choiceAnswer.reason));
+}
+
+function hasUsefulDiagramDescription(text: string) {
+  const normalized = text.trim();
+  if (!normalized) return false;
+  if (/^(无|没有|无图|无图形|不涉及图形|无需图形信息)[。.!！\s]*$/i.test(normalized)) return false;
+  if (/没有图形|无图形|选项没有图形|并非图形题|不是图形题|没有图像|无图像|没有坐标图|没有装置图|没有电路图/.test(normalized)) return false;
+  return true;
 }
 
 function getReferenceAnswer(report: StudyReport) {
