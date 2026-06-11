@@ -237,9 +237,9 @@ export default function ReportClient() {
       <div className="lh-report-screen">
         <section className="lh-card lh-report-export-actions" data-export-exclude="true">
           <div className="lh-export-button-row">
-            <button className="lh-outline-button small" onClick={handlePrintReport} type="button">打印A4报告</button>
+            <button className="lh-outline-button small" onClick={handlePrintReport} type="button">打印报告</button>
             <button className="lh-outline-button small" disabled={exportLoading} onClick={handleExportReportImage} type="button">
-              {exportLoading ? "正在导出..." : "导出报告长图"}
+              {exportLoading ? "正在导出..." : "导出报告"}
             </button>
           </div>
           {exportStatus ? <p className="lh-export-status">{exportStatus}</p> : null}
