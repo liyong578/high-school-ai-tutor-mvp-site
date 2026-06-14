@@ -24,6 +24,7 @@ const OCR_SLOW_MESSAGE = "如果等待较久，也可以先手动输入题干、
 const OCR_FINAL_NETWORK_MESSAGE = "题目内容未能完整提取，你可以手动输入题干、选项和公式。";
 const OCR_FINAL_GENERIC_MESSAGE = "题目内容未能完整提取，你可以手动输入题干、选项和公式。";
 const DIAGNOSIS_RETRYING_MESSAGE = "AI服务连接波动，正在自动重试一次……";
+const uploadHelpText = "如果点击后无法打开相册，请复制当前链接到手机自带浏览器中打开。";
 
 type Subject = "physics" | "chemistry";
 type OcrMode = "auto" | "enhance";
@@ -33,6 +34,7 @@ type OcrResponse = {
   extractedText?: string;
   enhancedText?: string;
   diagramDescription?: string;
+  diagramUnderstanding?: string;
   hasDiagramSuspected?: boolean;
   userMessage?: string;
   subjectGuess?: "physics" | "chemistry" | "unknown";
@@ -62,7 +64,8 @@ function AnalysisContent() {
   const [grade, setGrade] = useState<Grade>("高二");
   const [chapter, setChapter] = useState("不确定");
   const [question, setQuestion] = useState("");
-  const [diagramDescription, setDiagramDescription] = useState("");
+  const [diagramUnderstanding, setDiagramUnderstanding] = useState("");
+  const [isDiagramQuestion, setIsDiagramQuestion] = useState(false);
   const [studentAnswer, setStudentAnswer] = useState("");
   const [stuckPoint, setStuckPoint] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -72,22 +75,9 @@ function AnalysisContent() {
   const [ocrElapsedSeconds, setOcrElapsedSeconds] = useState(0);
   const [ocrMessage, setOcrMessage] = useState("");
   const [ocrSuccess, setOcrSuccess] = useState(false);
-  const [canUseVisionSupplement, setCanUseVisionSupplement] = useState(false);
   const [loading, setLoading] = useState(false);
   const [diagnosisElapsedSeconds, setDiagnosisElapsedSeconds] = useState(0);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!imageFile) {
-      setImagePreview("");
-      return;
-    }
-
-    const previewUrl = URL.createObjectURL(imageFile);
-    setImagePreview(previewUrl);
-
-    return () => URL.revokeObjectURL(previewUrl);
-  }, [imageFile]);
 
   useEffect(() => {
     if (!ocrLoading) return;
@@ -139,37 +129,42 @@ function AnalysisContent() {
   async function handleImageChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] || null;
     setOcrSuccess(false);
-    setCanUseVisionSupplement(false);
-    setDiagramDescription("");
+    setDiagramUnderstanding("");
+    setIsDiagramQuestion(false);
     setOcrElapsedSeconds(0);
-    sessionStorage.removeItem("latestDiagramDescription");
-    sessionStorage.removeItem("latestQuestionImageDataUrl");
+    clearDiagramSession();
 
     if (!file) {
       setImageFile(null);
-      setOcrMessage("");
+      setImagePreview("");
+      setOcrMessage(`没有选择图片。${uploadHelpText}`);
       return;
     }
 
-    setOcrMessage("图片已准备好，点击“尝试自动识题”。");
+    setOcrMessage("图片已准备好。普通题点自动识题；有图像、坐标图、装置图时点图形题。");
 
     try {
       const compressedFile = await compressImageIfNeeded(file);
       setImageFile(compressedFile);
-      storeImageDataUrl(compressedFile);
-      setOcrMessage("图片已准备好，点击“尝试自动识题”。");
+      storeImageDataUrl(compressedFile, (dataUrl) => {
+        setImagePreview(dataUrl);
+        sessionStorage.setItem("latestQuestionImageDataUrl", dataUrl);
+      });
     } catch {
       setImageFile(file);
-      storeImageDataUrl(file);
-      setOcrMessage("图片已准备好，点击“尝试自动识题”。");
+      storeImageDataUrl(file, (dataUrl) => {
+        setImagePreview(dataUrl);
+        sessionStorage.setItem("latestQuestionImageDataUrl", dataUrl);
+      });
+    } finally {
+      event.currentTarget.value = "";
     }
   }
 
   async function handleRecognizeImage(mode: OcrMode = "auto") {
     if (!imageFile) {
-      setOcrMessage("请先上传题目图片。");
+      setOcrMessage(`请先上传题目图片。${uploadHelpText}`);
       setOcrSuccess(false);
-      setCanUseVisionSupplement(false);
       return;
     }
 
@@ -178,7 +173,6 @@ function AnalysisContent() {
     setOcrElapsedSeconds(0);
     setOcrMessage("");
     setOcrSuccess(false);
-    if (mode === "auto") setCanUseVisionSupplement(false);
 
     try {
       const formData = new FormData();
@@ -192,32 +186,31 @@ function AnalysisContent() {
       const data = await response.json() as OcrResponse;
 
       if (response.ok && data.success && data.extractedText) {
-        const nextDiagramDescription = data.diagramDescription?.trim() || "";
-        const nextQuestion = mode === "enhance"
-          ? mergeEnhancedQuestion(question, data.extractedText, nextDiagramDescription)
+        const nextIsDiagramQuestion = mode === "enhance";
+        const nextDiagramUnderstanding = nextIsDiagramQuestion ? (data.diagramUnderstanding || data.diagramDescription || "").trim() : "";
+        const nextQuestion = nextIsDiagramQuestion
+          ? mergeEnhancedQuestion(question, data.extractedText, nextDiagramUnderstanding)
           : data.extractedText;
         setQuestion(nextQuestion);
-        setDiagramDescription(nextDiagramDescription);
-        sessionStorage.setItem("latestDiagramDescription", nextDiagramDescription);
+        setDiagramUnderstanding(nextDiagramUnderstanding);
+        setIsDiagramQuestion(nextIsDiagramQuestion);
+        storeDiagramSession(nextIsDiagramQuestion, nextDiagramUnderstanding, imagePreview);
         if (data.subjectGuess === "physics" || data.subjectGuess === "chemistry") {
           setSubject(data.subjectGuess);
         }
         setOcrSuccess(true);
-        setCanUseVisionSupplement(Boolean(mode === "auto" && data.hasDiagramSuspected));
         setOcrMessage(
-          mode === "enhance"
-            ? data.userMessage || "图形内容已补充，请检查是否完整。"
+          nextIsDiagramQuestion
+            ? data.userMessage || "图形信息已补充，请检查是否完整。"
             : data.hasDiagramSuspected
-              ? "这道题可能包含图形信息，请检查题目内容是否完整。"
+              ? "这道题可能包含图形信息。如果图形会影响解题，请点“图形题”。"
               : getOcrSuccessMessage()
         );
         return;
       }
 
-      setCanUseVisionSupplement(false);
       setOcrMessage(getOcrFailureMessage());
     } catch {
-      setCanUseVisionSupplement(false);
       setOcrMessage(OCR_FINAL_NETWORK_MESSAGE);
     } finally {
       setOcrLoading(false);
@@ -239,7 +232,7 @@ function AnalysisContent() {
       const response = await fetch("/api/diagnose", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject, grade, chapter, question, studentAnswer, stuckPoint, diagramDescription })
+        body: JSON.stringify({ subject, grade, chapter, question, studentAnswer, stuckPoint, isDiagramQuestion, diagramDescription: diagramUnderstanding, diagramUnderstanding })
       });
       const data = await response.json();
 
@@ -247,9 +240,23 @@ function AnalysisContent() {
         throw new Error(data.message || "错题诊断失败，请稍后重试。");
       }
 
+      const questionImagePreview = imagePreview || sessionStorage.getItem("latestQuestionImageDataUrl") || "";
+      const diagramImagePreview = isDiagramQuestion ? sessionStorage.getItem("latestDiagramImageDataUrl") || questionImagePreview : "";
+      const reportPayload = {
+        ...data.report,
+        grade: data.report?.grade || grade,
+        isDiagramQuestion,
+        diagramDescription: data.report?.diagramDescription || diagramUnderstanding,
+        diagramUnderstanding: data.report?.diagramUnderstanding || diagramUnderstanding,
+        questionImagePreview: isDiagramQuestion ? questionImagePreview : "",
+        diagramImagePreview
+      };
+
       sessionStorage.setItem("latestQuestionText", question);
-      sessionStorage.setItem("latestDiagramDescription", diagramDescription);
-      sessionStorage.setItem("latestStudyReport", JSON.stringify({ ...data.report, grade: data.report?.grade || grade, diagramDescription: data.report?.diagramDescription || diagramDescription }));
+      sessionStorage.setItem("latestIsDiagramQuestion", isDiagramQuestion ? "true" : "false");
+      sessionStorage.setItem("latestDiagramDescription", diagramUnderstanding);
+      sessionStorage.setItem("latestDiagramUnderstanding", diagramUnderstanding);
+      sessionStorage.setItem("latestStudyReport", JSON.stringify(reportPayload));
       router.push("/report");
     } catch (err) {
       setError(err instanceof Error ? err.message : "错题诊断失败，请稍后重试。");
@@ -266,7 +273,7 @@ function AnalysisContent() {
         <form className="lh-card lh-upload-card" onSubmit={handleSubmit}>
           <div className="lh-section-head">
             <h2>上传错题，AI帮你诊断</h2>
-            <p>支持 JPG / PNG / WEBP，建议上传清晰题目截图</p>
+            <p>支持手机相册图片，建议上传清晰题目截图</p>
           </div>
 
           <div className="lh-form-row">
@@ -313,17 +320,18 @@ function AnalysisContent() {
             <strong>上传错题图片</strong>
             <p>先识别成可编辑文字，再开始诊断。</p>
             <label className="lh-primary-button" htmlFor="questionImage">上传错题图片</label>
-            <input accept="image/jpeg,image/png,image/webp" id="questionImage" onChange={handleImageChange} style={{ display: "none" }} type="file" />
+            <input accept="image/*" className="lh-native-file-input" id="questionImage" onChange={handleImageChange} type="file" />
+            <small className="lh-upload-help">{uploadHelpText}</small>
           </div>
 
-          <button className="lh-outline-button" disabled={!imageFile || ocrLoading} onClick={() => handleRecognizeImage("auto")} type="button">
-            {ocrLoading && ocrMode === "auto" ? "正在整理题目内容…" : "尝试自动识题"}
-          </button>
-          {canUseVisionSupplement && !ocrLoading ? (
-            <button className="lh-outline-button" disabled={!imageFile} onClick={() => handleRecognizeImage("enhance")} type="button">
-              补充识别图形
+          <div className="lh-recognize-row">
+            <button className="lh-outline-button" disabled={!imageFile || ocrLoading} onClick={() => handleRecognizeImage("auto")} type="button">
+              {ocrLoading && ocrMode === "auto" ? "正在整理题目内容…" : "尝试自动识题"}
             </button>
-          ) : null}
+            <button className="lh-outline-button" disabled={!imageFile || ocrLoading} onClick={() => handleRecognizeImage("enhance")} type="button">
+              {ocrLoading && ocrMode === "enhance" ? "正在判断图形…" : "图形题"}
+            </button>
+          </div>
           {ocrLoading ? <OcrWaitingCard message={ocrWaitMessage} stepIndex={ocrStepIndex} /> : null}
           {!ocrLoading && ocrMessage ? <p className={ocrSuccess ? "lh-success-note" : "lh-warning-note"}>{ocrMessage}</p> : null}
 
@@ -332,10 +340,10 @@ function AnalysisContent() {
             <textarea className="textarea" id="question" placeholder="把题干、选项、公式、图示文字描述和已知条件都放进来。" value={question} onChange={(event) => setQuestion(event.target.value)} />
           </div>
 
-          {diagramDescription ? (
+          {diagramUnderstanding ? (
             <div className="field">
-              <label htmlFor="diagramDescription">图形信息</label>
-              <textarea className="textarea compact" id="diagramDescription" value={diagramDescription} onChange={(event) => setDiagramDescription(event.target.value)} />
+              <label htmlFor="diagramUnderstanding">图形信息理解</label>
+              <textarea className="textarea compact" id="diagramUnderstanding" value={diagramUnderstanding} onChange={(event) => setDiagramUnderstanding(event.target.value)} />
             </div>
           ) : null}
 
@@ -368,11 +376,37 @@ function AnalysisContent() {
           <div className="lh-tags">
             <span>{grade}</span>
             <span>{subjectName}</span>
+            {isDiagramQuestion ? <span>图形题</span> : null}
             {tips.map((tip) => <span key={tip}>{tip}</span>)}
           </div>
           <label className="lh-outline-button" htmlFor="questionImage">重新上传</label>
         </aside>
       </div>
+      <style jsx global>{`
+        .lh-native-file-input {
+          height: 1px;
+          opacity: 0.01;
+          overflow: hidden;
+          position: absolute;
+          width: 1px;
+          z-index: -1;
+        }
+        .lh-upload-help {
+          color: #64748b;
+          display: block;
+          font-size: 12px;
+          line-height: 1.55;
+          margin-top: 8px;
+        }
+        .lh-recognize-row {
+          display: grid;
+          gap: 10px;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .lh-recognize-row .lh-outline-button {
+          margin: 0;
+        }
+      `}</style>
     </AppShell>
   );
 }
@@ -404,19 +438,39 @@ function getOcrFailureMessage() {
   return OCR_FINAL_GENERIC_MESSAGE;
 }
 
-function mergeEnhancedQuestion(currentQuestion: string, extractedText: string, diagramDescription: string) {
+function mergeEnhancedQuestion(currentQuestion: string, extractedText: string, diagramUnderstanding: string) {
   if (!currentQuestion.trim()) return extractedText;
-  if (!diagramDescription.trim()) return extractedText || currentQuestion;
-  if (currentQuestion.includes(diagramDescription)) return currentQuestion;
-  return `${currentQuestion.trim()}\n\n图形信息：\n${diagramDescription.trim()}`;
+  if (!diagramUnderstanding.trim()) return extractedText || currentQuestion;
+  if (currentQuestion.includes(diagramUnderstanding)) return currentQuestion;
+  return `${currentQuestion.trim()}\n\n图形信息理解：\n${diagramUnderstanding.trim()}`;
 }
 
-function storeImageDataUrl(file: File) {
+function storeDiagramSession(isDiagramQuestion: boolean, diagramUnderstanding: string, imagePreview: string) {
+  sessionStorage.setItem("latestIsDiagramQuestion", isDiagramQuestion ? "true" : "false");
+  sessionStorage.setItem("latestDiagramDescription", diagramUnderstanding);
+  sessionStorage.setItem("latestDiagramUnderstanding", diagramUnderstanding);
+
+  if (isDiagramQuestion && imagePreview) {
+    sessionStorage.setItem("latestDiagramImageDataUrl", imagePreview);
+  } else {
+    sessionStorage.removeItem("latestDiagramImageDataUrl");
+  }
+}
+
+function clearDiagramSession() {
+  sessionStorage.setItem("latestIsDiagramQuestion", "false");
+  sessionStorage.removeItem("latestDiagramDescription");
+  sessionStorage.removeItem("latestDiagramUnderstanding");
+  sessionStorage.removeItem("latestDiagramImageDataUrl");
+  sessionStorage.removeItem("latestQuestionImageDataUrl");
+}
+
+function storeImageDataUrl(file: File, onLoad: (dataUrl: string) => void) {
   const reader = new FileReader();
   reader.onload = () => {
     if (typeof reader.result === "string") {
       try {
-        sessionStorage.setItem("latestQuestionImageDataUrl", reader.result);
+        onLoad(reader.result);
       } catch {
         sessionStorage.removeItem("latestQuestionImageDataUrl");
       }
