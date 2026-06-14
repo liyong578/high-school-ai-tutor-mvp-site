@@ -1,6 +1,6 @@
 import { stabilizeChoiceAnswer } from "@/lib/model/choiceConsistency";
 import { normalizeGrade, normalizeReport } from "@/lib/model/reportPrompt";
-import type { DiagnosisInput, StudyReport } from "@/lib/types";
+import type { ChoiceAnswer, ChoiceJudgement, DiagnosisInput, StudyReport } from "@/lib/types";
 
 type ChatJson = (messages: Array<{ role: "system" | "user"; content: string }>, label: string) => Promise<unknown>;
 
@@ -38,6 +38,9 @@ type ParentModule = {
   common_trap_expanded?: string;
 };
 
+const CHOICE_OPTIONS = ["A", "B", "C", "D"] as const;
+type ChoiceOption = typeof CHOICE_OPTIONS[number];
+
 export async function runParallelDiagnosis(input: DiagnosisInput, chatJson: ChatJson): Promise<StudyReport> {
   const startedAt = Date.now();
   const coreStartedAt = Date.now();
@@ -58,7 +61,11 @@ export async function runParallelDiagnosis(input: DiagnosisInput, chatJson: Chat
 
   const mergeStartedAt = Date.now();
   const report = buildReport(input, core, studentModule, parentModule);
-  const normalized = stabilizeChoiceAnswer(normalizeReport(report, { isDiagramQuestion: input.isDiagramQuestion }));
+  const normalizedReport = normalizeReport(report, { isDiagramQuestion: input.isDiagramQuestion });
+  const normalized = stabilizeChoiceAnswer({
+    ...normalizedReport,
+    choiceAnswer: report.choiceAnswer || normalizedReport.choiceAnswer
+  });
   console.info("[Diagnose Parallel] finalMergeCheckMs:", Date.now() - mergeStartedAt);
   console.info("[Diagnose Parallel] totalMs:", Date.now() - startedAt);
   return normalized;
@@ -273,7 +280,7 @@ function normalizeStringArray(value: unknown, fallback: string[]) {
   return items.length ? items.slice(0, 3) : fallback;
 }
 
-function normalizeOptionJudgements(value: DiagnosisCore["option_judgements"]) {
+function normalizeOptionJudgements(value: DiagnosisCore["option_judgements"]): NonNullable<ChoiceAnswer["optionJudgements"]> {
   return {
     A: normalizeOptionJudgement(value?.A),
     B: normalizeOptionJudgement(value?.B),
@@ -282,8 +289,8 @@ function normalizeOptionJudgements(value: DiagnosisCore["option_judgements"]) {
   };
 }
 
-function normalizeOptionJudgement(value: { judgement?: string; reason?: string } | undefined) {
-  const judgement = value?.judgement === "correct" || value?.judgement === "incorrect" ? value.judgement : "unknown";
+function normalizeOptionJudgement(value: { judgement?: string; reason?: string } | undefined): { judgement: ChoiceJudgement; reason: string } {
+  const judgement: ChoiceJudgement = value?.judgement === "correct" || value?.judgement === "incorrect" ? value.judgement : "unknown";
   return { judgement, reason: value?.reason || "" };
 }
 
@@ -293,8 +300,8 @@ function normalizeFinalAnswer(value: string) {
 
 function deriveAnswer(stemRequirement: string | undefined, optionJudgements: ReturnType<typeof normalizeOptionJudgements>) {
   const requirement = normalizeStemRequirement(stemRequirement);
-  if (requirement === "选择正确项") return ["A", "B", "C", "D"].filter((option) => optionJudgements[option as "A"].judgement === "correct").join("");
-  if (requirement === "选择不正确项" || requirement === "选择错误项") return ["A", "B", "C", "D"].filter((option) => optionJudgements[option as "A"].judgement === "incorrect").join("");
+  if (requirement === "选择正确项") return CHOICE_OPTIONS.filter((option) => optionJudgements[option].judgement === "correct").join("");
+  if (requirement === "选择不正确项" || requirement === "选择错误项") return CHOICE_OPTIONS.filter((option) => optionJudgements[option].judgement === "incorrect").join("");
   return "";
 }
 
@@ -308,5 +315,5 @@ function normalizeStemRequirement(value: string | undefined): "选择正确项" 
 
 function getOptionReason(finalAnswer: string, optionJudgements: ReturnType<typeof normalizeOptionJudgements>) {
   if (finalAnswer.length !== 1) return "";
-  return optionJudgements[finalAnswer as "A" | "B" | "C" | "D"].reason;
+  return optionJudgements[finalAnswer as ChoiceOption].reason;
 }
