@@ -1,0 +1,136 @@
+import type { ChoiceAnswer, ChoiceJudgement, StudyReport } from "@/lib/types";
+
+type RawChoiceAnswer = Partial<ChoiceAnswer> & {
+  question_type?: ChoiceAnswer["questionType"];
+  stem_requirement?: ChoiceAnswer["stemRequirement"];
+  final_answer?: string;
+  option_judgements?: Record<string, unknown>;
+  common_mistake?: string;
+};
+
+const OPTIONS = ["A", "B", "C", "D"] as const;
+type Option = typeof OPTIONS[number];
+
+export function stabilizeChoiceAnswer(report: StudyReport): StudyReport {
+  return {
+    ...report,
+    choiceAnswer: normalizeStableChoiceAnswer(report.choiceAnswer)
+  };
+}
+
+function normalizeStableChoiceAnswer(choiceAnswer: StudyReport["choiceAnswer"]): ChoiceAnswer | null {
+  if (!choiceAnswer) return null;
+
+  const raw = choiceAnswer as RawChoiceAnswer;
+  const finalAnswer = normalizeFinalAnswer(raw.finalAnswer || raw.final_answer || "");
+  const stemRequirement = normalizeStemRequirement(raw.stemRequirement || raw.stem_requirement || "其他");
+  const questionType = normalizeQuestionType(raw.questionType || raw.question_type || "unknown");
+  const optionJudgements = normalizeOptionJudgements(raw.optionJudgements || raw.option_judgements);
+  const commonMistake = String(raw.commonMistake || raw.common_mistake || raw.commonTrap || "").trim();
+
+  const fallbackOptionAnalysis = {
+    A: choiceAnswer.optionAnalysis?.A || "题目未给出该选项。",
+    B: choiceAnswer.optionAnalysis?.B || "题目未给出该选项。",
+    C: choiceAnswer.optionAnalysis?.C || "题目未给出该选项。",
+    D: choiceAnswer.optionAnalysis?.D || "题目未给出该选项。"
+  };
+
+  if (!finalAnswer || !optionJudgements) {
+    return {
+      ...choiceAnswer,
+      questionType,
+      stemRequirement,
+      finalAnswer: "",
+      optionJudgements: optionJudgements || undefined,
+      commonMistake,
+      consistencyWarning: "本题诊断结果存在不一致，请重新诊断。",
+      correctOption: "不确定",
+      correctContent: "本题诊断结果存在不一致，请重新诊断。",
+      reason: "本题诊断结果存在不一致，请重新诊断。",
+      optionAnalysis: fallbackOptionAnalysis,
+      commonTrap: commonMistake || choiceAnswer.commonTrap || "请重新诊断后再查看易错提醒。"
+    };
+  }
+
+  const consistencyWarning = getConsistencyWarning(finalAnswer, stemRequirement, optionJudgements);
+  const finalOptions = parseAnswerOptions(finalAnswer);
+  const correctOption = consistencyWarning || finalOptions.length !== 1 ? "不确定" : finalOptions[0];
+
+  return {
+    ...choiceAnswer,
+    questionType,
+    stemRequirement,
+    finalAnswer,
+    optionJudgements,
+    commonMistake,
+    consistencyWarning,
+    correctOption,
+    correctContent: consistencyWarning ? "本题诊断结果存在不一致，请重新诊断。" : choiceAnswer.correctContent || `本题应选 ${finalAnswer}`,
+    reason: consistencyWarning ? "本题诊断结果存在不一致，请重新诊断。" : choiceAnswer.reason || `本题应选 ${finalAnswer}。`,
+    optionAnalysis: {
+      A: optionJudgements.A.reason || fallbackOptionAnalysis.A,
+      B: optionJudgements.B.reason || fallbackOptionAnalysis.B,
+      C: optionJudgements.C.reason || fallbackOptionAnalysis.C,
+      D: optionJudgements.D.reason || fallbackOptionAnalysis.D
+    },
+    commonTrap: commonMistake || choiceAnswer.commonTrap || "注意不要只凭关键词选项，要回到题干条件判断。"
+  };
+}
+
+function normalizeQuestionType(value: unknown): ChoiceAnswer["questionType"] {
+  return value === "single_choice" || value === "multiple_choice" ? value : "unknown";
+}
+
+function normalizeStemRequirement(value: unknown): NonNullable<ChoiceAnswer["stemRequirement"]> {
+  const text = String(value || "");
+  if (text.includes("不正确")) return "选择不正确项";
+  if (text.includes("错误")) return "选择错误项";
+  if (text.includes("正确")) return "选择正确项";
+  return "其他";
+}
+
+function normalizeFinalAnswer(value: unknown) {
+  const text = String(value || "").toUpperCase();
+  const letters = Array.from(new Set((text.match(/[A-D]/g) || [])));
+  return letters.join("");
+}
+
+function normalizeOptionJudgements(value: unknown): ChoiceAnswer["optionJudgements"] | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  const result = {} as NonNullable<ChoiceAnswer["optionJudgements"]>;
+
+  for (const option of OPTIONS) {
+    const raw = record[option] as { judgement?: unknown; reason?: unknown } | undefined;
+    const judgement = normalizeJudgement(raw?.judgement);
+    result[option] = {
+      judgement,
+      reason: String(raw?.reason || "").trim()
+    };
+  }
+
+  return result;
+}
+
+function normalizeJudgement(value: unknown): ChoiceJudgement {
+  return value === "correct" || value === "incorrect" ? value : "unknown";
+}
+
+function getConsistencyWarning(finalAnswer: string, stemRequirement: NonNullable<ChoiceAnswer["stemRequirement"]>, optionJudgements: NonNullable<ChoiceAnswer["optionJudgements"]>) {
+  const finalOptions = parseAnswerOptions(finalAnswer);
+  if (!finalOptions.length) return "本题诊断结果存在不一致，请重新诊断。";
+
+  if (stemRequirement === "选择正确项") {
+    return finalOptions.every((option) => optionJudgements[option].judgement === "correct") ? "" : "本题诊断结果存在不一致，请重新诊断。";
+  }
+
+  if (stemRequirement === "选择不正确项" || stemRequirement === "选择错误项") {
+    return finalOptions.every((option) => optionJudgements[option].judgement === "incorrect") ? "" : "本题诊断结果存在不一致，请重新诊断。";
+  }
+
+  return "本题诊断结果存在不一致，请重新诊断。";
+}
+
+function parseAnswerOptions(value: string): Option[] {
+  return OPTIONS.filter((option) => value.includes(option));
+}
