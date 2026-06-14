@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import AppSidebar from "@/components/AppSidebar";
 import BrandLogo from "@/components/BrandLogo";
+import ReportVoiceControls from "@/components/ReportVoiceControls";
 
 type AppShellProps = {
   title?: string;
@@ -45,7 +46,10 @@ export default function AppShell({ title = "练会物化", children }: AppShellP
             <span>同学你好</span>
           </div>
         </header>
-        <main className="lh-content">{children}</main>
+        <main className="lh-content">
+          <ReportVoiceControls />
+          {children}
+        </main>
       </div>
     </div>
   );
