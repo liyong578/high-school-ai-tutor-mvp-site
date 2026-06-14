@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, FormEvent, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Grade } from "@/lib/types";
 
@@ -24,10 +24,10 @@ type AuthStatusResponse = {
 };
 
 const grades: Grade[] = ["高一", "高二", "高三"];
+const uploadHelpText = "如果点击后无法打开相册，请复制当前链接到手机自带浏览器中打开。";
 
 export default function HomeDiagnosisCard() {
   const router = useRouter();
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [subject, setSubject] = useState<Subject>("physics");
   const [grade, setGrade] = useState<Grade>("高二");
   const [question, setQuestion] = useState("");
@@ -55,37 +55,41 @@ export default function HomeDiagnosisCard() {
     }
   }
 
-  async function handleUploadClick() {
-    setError("");
-    const authorized = await ensureAuthorized();
+  function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] || null;
 
-    if (!authorized) {
-      setMessage("请先填写学生信息和体验码，通过后即可上传错题图片。");
-      goToAccess();
+    if (!file) {
+      setImageFile(null);
+      setImageName("");
+      setMessage("");
+      setError(`没有选择图片。${uploadHelpText}`);
       return;
     }
 
-    fileInputRef.current?.click();
-  }
-
-  function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0] || null;
     setImageFile(file);
-    setImageName(file?.name || "");
-    setMessage(file ? "图片已准备好。普通题点自动识题；有图像、坐标图、装置图时点图形题。" : "");
+    setImageName(file.name || "已选择图片");
+    setMessage("图片已准备好。普通题点自动识题；有图像、坐标图、装置图时点图形题。");
     setError("");
+    event.currentTarget.value = "";
   }
 
   async function handleRecognizeImage(mode: OcrMode = "auto") {
     if (!imageFile) {
-      setError("请先上传错题图片。");
+      setError(`请先上传错题图片。${uploadHelpText}`);
+      return;
+    }
+
+    const authorized = await ensureAuthorized();
+    if (!authorized) {
+      setMessage("请先填写学生信息和体验码，通过后即可识别错题图片。");
+      goToAccess();
       return;
     }
 
     setOcrLoading(true);
     setOcrMode(mode);
     setError("");
-    setMessage(mode === "enhance" ? "正在补充判断图形信息，请稍等……" : "正在用快速 OCR 整理题目内容，请稍等……");
+    setMessage(mode === "enhance" ? "正在补充判断图形信息，请稍等……" : "正在整理题目内容，请稍等……");
 
     try {
       const formData = new FormData();
@@ -173,7 +177,7 @@ export default function HomeDiagnosisCard() {
     <form className="lh-card lh-upload-home-card" id="diagnosis-upload-area" onSubmit={handleSubmit}>
       <div className="lh-section-head">
         <h2>上传错题，AI帮你诊断</h2>
-        <p>支持 JPG / PNG / WEBP，也可以直接粘贴题目文字</p>
+        <p>支持手机相册图片，也可以直接粘贴题目文字</p>
       </div>
 
       <div className="lh-form-row">
@@ -196,17 +200,17 @@ export default function HomeDiagnosisCard() {
         <span className="lh-upload-icon">图</span>
         <strong>上传错题图片</strong>
         <p>{imageName || "识别后会先变成可修改文字，再开始诊断。"}</p>
-        <button
-          className="lh-primary-button"
-          onClick={handleUploadClick}
+        <label
+          className="lh-primary-button lh-file-upload-label"
+          htmlFor="homeQuestionImage"
           style={{
             fontSize: "15px",
             minHeight: "40px",
             padding: "0 16px"
           }}
-          type="button"
-        >上传错题图片</button>
-        <input accept="image/jpeg,image/png,image/webp" id="homeQuestionImage" onChange={handleImageChange} ref={fileInputRef} style={{ display: "none" }} type="file" />
+        >上传错题图片</label>
+        <input accept="image/*" className="lh-native-file-input" id="homeQuestionImage" onChange={handleImageChange} type="file" />
+        <small className="lh-upload-help">{uploadHelpText}</small>
       </div>
 
       <div style={{ display: "grid", gap: "10px", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", marginBottom: "12px", marginTop: "2px" }}>
@@ -289,6 +293,27 @@ export default function HomeDiagnosisCard() {
       <button className="lh-primary-button" disabled={diagnosisLoading} type="submit">
         {diagnosisLoading ? "正在生成错题诊断报告……" : "开始诊断"}
       </button>
+      <style jsx global>{`
+        .lh-file-upload-label {
+          position: relative;
+          z-index: 1;
+        }
+        .lh-native-file-input {
+          height: 1px;
+          opacity: 0.01;
+          overflow: hidden;
+          position: absolute;
+          width: 1px;
+          z-index: -1;
+        }
+        .lh-upload-help {
+          color: #64748b;
+          display: block;
+          font-size: 12px;
+          line-height: 1.55;
+          max-width: 280px;
+        }
+      `}</style>
     </form>
   );
 }
