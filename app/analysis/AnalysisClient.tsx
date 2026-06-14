@@ -148,13 +148,13 @@ function AnalysisContent() {
       setImageFile(compressedFile);
       storeImageDataUrl(compressedFile, (dataUrl) => {
         setImagePreview(dataUrl);
-        sessionStorage.setItem("latestQuestionImageDataUrl", dataUrl);
+        safeSetSessionItem("latestQuestionImageDataUrl", dataUrl);
       });
     } catch {
       setImageFile(file);
       storeImageDataUrl(file, (dataUrl) => {
         setImagePreview(dataUrl);
-        sessionStorage.setItem("latestQuestionImageDataUrl", dataUrl);
+        safeSetSessionItem("latestQuestionImageDataUrl", dataUrl);
       });
     } finally {
       event.currentTarget.value = "";
@@ -240,23 +240,21 @@ function AnalysisContent() {
         throw new Error(data.message || "错题诊断失败，请稍后重试。");
       }
 
-      const questionImagePreview = imagePreview || sessionStorage.getItem("latestQuestionImageDataUrl") || "";
-      const diagramImagePreview = isDiagramQuestion ? sessionStorage.getItem("latestDiagramImageDataUrl") || questionImagePreview : "";
       const reportPayload = {
         ...data.report,
         grade: data.report?.grade || grade,
         isDiagramQuestion,
         diagramDescription: data.report?.diagramDescription || diagramUnderstanding,
         diagramUnderstanding: data.report?.diagramUnderstanding || diagramUnderstanding,
-        questionImagePreview: isDiagramQuestion ? questionImagePreview : "",
-        diagramImagePreview
+        questionImagePreview: "",
+        diagramImagePreview: ""
       };
 
-      sessionStorage.setItem("latestQuestionText", question);
-      sessionStorage.setItem("latestIsDiagramQuestion", isDiagramQuestion ? "true" : "false");
-      sessionStorage.setItem("latestDiagramDescription", diagramUnderstanding);
-      sessionStorage.setItem("latestDiagramUnderstanding", diagramUnderstanding);
-      sessionStorage.setItem("latestStudyReport", JSON.stringify(reportPayload));
+      safeSetSessionItem("latestQuestionText", question);
+      safeSetSessionItem("latestIsDiagramQuestion", isDiagramQuestion ? "true" : "false");
+      safeSetSessionItem("latestDiagramDescription", diagramUnderstanding);
+      safeSetSessionItem("latestDiagramUnderstanding", diagramUnderstanding);
+      safeSetSessionItem("latestStudyReport", JSON.stringify(reportPayload));
       router.push("/report");
     } catch (err) {
       setError(err instanceof Error ? err.message : "错题诊断失败，请稍后重试。");
@@ -446,19 +444,19 @@ function mergeEnhancedQuestion(currentQuestion: string, extractedText: string, d
 }
 
 function storeDiagramSession(isDiagramQuestion: boolean, diagramUnderstanding: string, imagePreview: string) {
-  sessionStorage.setItem("latestIsDiagramQuestion", isDiagramQuestion ? "true" : "false");
-  sessionStorage.setItem("latestDiagramDescription", diagramUnderstanding);
-  sessionStorage.setItem("latestDiagramUnderstanding", diagramUnderstanding);
+  safeSetSessionItem("latestIsDiagramQuestion", isDiagramQuestion ? "true" : "false");
+  safeSetSessionItem("latestDiagramDescription", diagramUnderstanding);
+  safeSetSessionItem("latestDiagramUnderstanding", diagramUnderstanding);
 
   if (isDiagramQuestion && imagePreview) {
-    sessionStorage.setItem("latestDiagramImageDataUrl", imagePreview);
+    safeSetSessionItem("latestDiagramImageDataUrl", imagePreview);
   } else {
     sessionStorage.removeItem("latestDiagramImageDataUrl");
   }
 }
 
 function clearDiagramSession() {
-  sessionStorage.setItem("latestIsDiagramQuestion", "false");
+  safeSetSessionItem("latestIsDiagramQuestion", "false");
   sessionStorage.removeItem("latestDiagramDescription");
   sessionStorage.removeItem("latestDiagramUnderstanding");
   sessionStorage.removeItem("latestDiagramImageDataUrl");
@@ -469,14 +467,18 @@ function storeImageDataUrl(file: File, onLoad: (dataUrl: string) => void) {
   const reader = new FileReader();
   reader.onload = () => {
     if (typeof reader.result === "string") {
-      try {
-        onLoad(reader.result);
-      } catch {
-        sessionStorage.removeItem("latestQuestionImageDataUrl");
-      }
+      onLoad(reader.result);
     }
   };
   reader.readAsDataURL(file);
+}
+
+function safeSetSessionItem(key: string, value: string) {
+  try {
+    sessionStorage.setItem(key, value);
+  } catch {
+    sessionStorage.removeItem(key);
+  }
 }
 
 async function compressImageIfNeeded(file: File) {
