@@ -13,7 +13,20 @@ export type DiagnosisInput = {
   isDiagramQuestion?: boolean;
 };
 
+export type ChoiceJudgement = "correct" | "incorrect" | "unknown";
+
 export type ChoiceAnswer = {
+  questionType?: "single_choice" | "multiple_choice" | "unknown";
+  stemRequirement?: "选择正确项" | "选择不正确项" | "选择错误项" | "其他";
+  finalAnswer?: string;
+  optionJudgements?: {
+    A: { judgement: ChoiceJudgement; reason: string };
+    B: { judgement: ChoiceJudgement; reason: string };
+    C: { judgement: ChoiceJudgement; reason: string };
+    D: { judgement: ChoiceJudgement; reason: string };
+  };
+  commonMistake?: string;
+  consistencyWarning?: string;
   correctOption: "A" | "B" | "C" | "D" | "不确定";
   correctContent: string;
   reason: string;
