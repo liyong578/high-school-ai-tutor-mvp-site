@@ -22,31 +22,51 @@ const CHEMISTRY_MISTAKE_TAGS = [
   "审题提取问题"
 ] as const;
 
+const DIAGRAM_MISTAKE_TAGS = [
+  "图形信息提取错误",
+  "图表趋势理解错误",
+  "装置结构理解错误",
+  "坐标轴含义误读",
+  "条件标注遗漏",
+  "受力方向判断错误",
+  "电路连接关系误读",
+  "实验现象与装置关系混淆",
+  "运动过程分析错误"
+] as const;
+
 export function buildDiagnosisSystemPrompt(input: DiagnosisInput) {
   const subjectName = input.subject === "physics" ? "物理" : "化学";
   const grade = normalizeGrade(input.grade);
-  const mistakeTags = buildMistakeTags(input.subject);
+  const isDiagramQuestion = Boolean(input.isDiagramQuestion);
+  const mistakeTags = buildMistakeTags(input.subject, isDiagramQuestion);
   const subjectFocus =
     input.subject === "physics"
       ? "学科重点：研究对象、受力分析、运动过程、能量关系、动量关系、电场、磁场、电路、公式推导。"
       : "学科重点：反应类型、条件变化、平衡移动、离子关系、电极判断、实验现象、方程式、氧化还原。";
+  const diagramRule = isDiagramQuestion
+    ? [
+        "本题学生标记为图形题。你会收到 diagram_understanding，它只是图形关键信息摘要，不是完整解析。",
+        "诊断时必须结合题干文字和 diagram_understanding，但不要编造图中没有的信息；如果图形信息不确定，应提醒结合原图查看。",
+        "图形类错因标签只是额外候选项，不要因为是图形题就强行选择；只有图形信息确实影响学生错误时才选择。"
+      ].join("\n")
+    : "本题未标记为图形题，按普通文字题流程诊断。";
   const gradeStrategy = getGradeDiagnosisStrategy(grade);
 
   return [
-    `你是“练会物化”的诊断引擎。练会物化 = 高中物理化学 AI错因陪练系统，当前科目是${subjectName}。`,
+    `你是“练会物化”的诊断引擎。练会物化 = 高中物理化学 AI错因陪练智能体，当前科目是${subjectName}。`,
     `学生当前年级：${grade}。请按照该年级常见知识范围、表达方式和学习阶段进行错因诊断。`,
     gradeStrategy,
     "本次只生成错题诊断报告，不生成同类题训练题。",
-    "不要生成三道陪练题，不要展开 practiceQuestions。practiceQuestions 必须返回空数组 []。",
+    "不生成三道陪练题，practiceQuestions 必须返回空数组 []。",
     "不做搜答案工具，不鼓励学生直接抄答案；先诊断错因，再讲概念，再拆步骤，最后给家长摘要。",
     "不要堆长文。每个模块用短句，结论先行，语言适合基础中等或偏弱的高中学生。",
-    "工作顺序：先判断题型和答案，再诊断错因，再讲概念，再拆步骤，最后给家长一句话报告。",
     subjectFocus,
+    diagramRule,
     `错因类型必须严格从以下固定列表中选择 1-3 个主要标签：${mistakeTags}。`,
-    "errorDiagnosis.tags 只能填写上述固定错因类型，不允许自造标签、不允许写近义词、不允许写解释句。",
+    "errorDiagnosis.tags 只能填写上述固定错因类型，不允许自造标签、写近义词或解释句。",
     "practiceSummary.remainingMistakeTags 必须与 errorDiagnosis.tags 保持一致。",
     "如果题目中出现 A.、B.、C.、D.、下列说法正确的是、正确选项、选择题，必须按选择题处理。",
-    "如果是选择题，必须先判断正确选项，并解释每个选项为什么对或错；不能只讲概念不给选项。",
+    "如果是选择题，必须先判断正确选项，并解释每个选项为什么对或错；不能只讲概念不讲选项。",
     "家长摘要要参考年级：高一强调基础概念是否搭稳；高二强调当前章节薄弱点和错因类型；高三强调高考复习漏洞、陷阱识别和提分方向。",
     "只输出一个 JSON 对象，不要 Markdown，不要 JSON 外解释。",
     "JSON 顶层必须包含：grade、topicCard、choiceAnswer、conceptCard、solutionSteps、errorDiagnosis、practiceQuestions、practiceSummary、reviewAdvice。",
@@ -59,7 +79,9 @@ export function buildDiagnosisSystemPrompt(input: DiagnosisInput) {
 
 export function buildDiagnosisUserPrompt(input: DiagnosisInput) {
   const grade = normalizeGrade(input.grade);
-  const allowedMistakeTags = getMistakeTagOptions(input.subject);
+  const isDiagramQuestion = Boolean(input.isDiagramQuestion);
+  const diagramUnderstanding = input.diagramUnderstanding || input.diagramDescription || "";
+  const allowedMistakeTags = getMistakeTagOptions(input.subject, isDiagramQuestion);
 
   return JSON.stringify(
     {
@@ -69,9 +91,11 @@ export function buildDiagnosisUserPrompt(input: DiagnosisInput) {
       question: input.question,
       studentAnswer: input.studentAnswer || "学生未填写当时做法",
       stuckPoint: input.stuckPoint || "学生未填写卡住点",
+      isDiagramQuestion,
+      diagram_understanding: isDiagramQuestion ? diagramUnderstanding : "",
       isLikelyChoiceQuestion: isChoiceQuestion(input.question),
       allowedMistakeTags,
-      mistakeTagRule: "errorDiagnosis.tags 必须从 allowedMistakeTags 中选择 1-3 个；practiceSummary.remainingMistakeTags 必须完全复用 errorDiagnosis.tags。",
+      mistakeTagRule: "errorDiagnosis.tags 必须从 allowedMistakeTags 中选择 1-3 个；practiceSummary.remainingMistakeTags 必须完全复用 errorDiagnosis.tags。图形题也不要强行选择图形类错因。",
       outputShape: {
         grade,
         topicCard: { subject: "物理或化学", chapter: "章节", knowledgePoints: ["知识点1", "知识点2"], difficulty: "基础/中等/较难" },
@@ -101,13 +125,19 @@ export function buildDiagnosisUserPrompt(input: DiagnosisInput) {
   );
 }
 
-export function normalizeReport(raw: StudyReport): StudyReport {
+export function normalizeReport(raw: StudyReport, options?: { isDiagramQuestion?: boolean }): StudyReport {
   const grade = normalizeGrade(raw.grade);
   const subject = inferSubject(raw);
-  const normalizedTags = normalizeMistakeTags(raw.errorDiagnosis?.tags, subject);
+  const isDiagramQuestion = Boolean(options?.isDiagramQuestion || raw.isDiagramQuestion);
+  const normalizedTags = normalizeMistakeTags(raw.errorDiagnosis?.tags, subject, isDiagramQuestion);
 
   return {
     grade,
+    diagramDescription: raw.diagramDescription,
+    diagramUnderstanding: raw.diagramUnderstanding || raw.diagramDescription,
+    isDiagramQuestion,
+    questionImagePreview: raw.questionImagePreview,
+    diagramImagePreview: raw.diagramImagePreview,
     topicCard: raw.topicCard,
     choiceAnswer: normalizeChoiceAnswer(raw.choiceAnswer),
     conceptCard: raw.conceptCard,
@@ -171,23 +201,24 @@ export function normalizeGrade(value: unknown): Grade {
   return value === "高一" || value === "高三" ? value : "高二";
 }
 
-function buildMistakeTags(subject: DiagnosisInput["subject"]) {
-  return getMistakeTagOptions(subject).join("、");
+function buildMistakeTags(subject: DiagnosisInput["subject"], isDiagramQuestion: boolean) {
+  return getMistakeTagOptions(subject, isDiagramQuestion).join("、");
 }
 
-function getMistakeTagOptions(subject: Subject) {
-  return subject === "chemistry" ? [...CHEMISTRY_MISTAKE_TAGS] : [...PHYSICS_MISTAKE_TAGS];
+function getMistakeTagOptions(subject: Subject, isDiagramQuestion = false) {
+  const base = subject === "chemistry" ? [...CHEMISTRY_MISTAKE_TAGS] : [...PHYSICS_MISTAKE_TAGS];
+  return isDiagramQuestion ? [...base, ...DIAGRAM_MISTAKE_TAGS] : base;
 }
 
 function inferSubject(report: StudyReport): Subject {
   return report.topicCard?.subject === "化学" ? "chemistry" : "physics";
 }
 
-function normalizeMistakeTags(tags: unknown, subject: Subject) {
-  const allowed = getMistakeTagOptions(subject);
+function normalizeMistakeTags(tags: unknown, subject: Subject, isDiagramQuestion = false) {
+  const allowed = getMistakeTagOptions(subject, isDiagramQuestion);
   const incoming = Array.isArray(tags) ? tags.map((tag) => String(tag).trim()).filter(Boolean) : [];
   const normalized = incoming
-    .map((tag) => normalizeMistakeTag(tag, subject))
+    .map((tag) => normalizeMistakeTag(tag, subject, isDiagramQuestion))
     .filter((tag): tag is string => Boolean(tag && allowed.includes(tag as never)));
   const deduped = Array.from(new Set(normalized)).slice(0, 3);
 
@@ -195,9 +226,21 @@ function normalizeMistakeTags(tags: unknown, subject: Subject) {
   return subject === "chemistry" ? ["概念混淆"] : ["概念理解问题"];
 }
 
-function normalizeMistakeTag(tag: string, subject: Subject) {
-  const allowed = getMistakeTagOptions(subject);
+function normalizeMistakeTag(tag: string, subject: Subject, isDiagramQuestion = false) {
+  const allowed = getMistakeTagOptions(subject, isDiagramQuestion);
   if (allowed.includes(tag as never)) return tag;
+
+  if (isDiagramQuestion) {
+    if (/图形|图像|图示|图表|图片|示意图|读图/.test(tag)) return "图形信息提取错误";
+    if (/趋势|曲线|斜率|变化|图线/.test(tag)) return "图表趋势理解错误";
+    if (/装置|实验装置|仪器|结构/.test(tag)) return "装置结构理解错误";
+    if (/坐标|横轴|纵轴|坐标轴|轴/.test(tag)) return "坐标轴含义误读";
+    if (/标注|条件|箭头|已知|遗漏|漏看/.test(tag)) return "条件标注遗漏";
+    if (/受力方向|力的方向|方向判断/.test(tag)) return "受力方向判断错误";
+    if (/电路|连接|串联|并联/.test(tag)) return "电路连接关系误读";
+    if (/实验现象.*装置|装置.*现象/.test(tag)) return "实验现象与装置关系混淆";
+    if (/运动过程|轨迹|位移|速度图像/.test(tag)) return "运动过程分析错误";
+  }
 
   if (subject === "physics") {
     if (/受力|力分析|漏力/.test(tag)) return "受力分析问题";
@@ -207,7 +250,6 @@ function normalizeMistakeTag(tag: string, subject: Subject) {
     if (/过程|分段|运动|能量|动量|方向|正负|电场|磁场/.test(tag)) return "过程分析问题";
     if (/单位|换算/.test(tag)) return "单位换算问题";
     if (/计算|粗心|算错|代入/.test(tag)) return "计算失误问题";
-    if (/概念|定义|理解|混淆/.test(tag)) return "概念理解问题";
     return "概念理解问题";
   }
 
@@ -224,36 +266,14 @@ function normalizeMistakeTag(tag: string, subject: Subject) {
 
 function getGradeDiagnosisStrategy(grade: Grade) {
   if (grade === "高一") {
-    return [
-      "【高一策略】定位：基础概念建立期。",
-      "先讲清概念本身，多解释为什么这样判断，避免默认使用过多高二、高三综合说法。",
-      "对公式、定义、物理过程、化学概念要更耐心；解题路径要更慢、更分步骤。",
-      "错因仍必须从本学科固定错因类型中选择，不按年级自造标签。",
-      "家长摘要强调：孩子当前是否基础概念不稳，是否需要先补基础再刷题。",
-      "讲解口径：这类题先不要急着套公式，先判断概念和条件。高一阶段重点是把基础概念和基本判断方法搭起来。"
-    ].join("\n");
+    return "【高一策略】定位：基础概念建立期。先讲清概念本身，多解释为什么这样判断，避免默认使用过多高二、高三综合说法。";
   }
 
   if (grade === "高三") {
-    return [
-      "【高三策略】定位：高考复习与查漏补缺期。",
-      "按高考复习视角诊断，强调快速判断考点、常见陷阱、易错点、排除法和得分点。",
-      "不要像高一一样过度铺垫基础，但必要时明确指出基础漏洞。",
-      "错因仍必须从本学科固定错因类型中选择，不按年级自造标签。",
-      "解题路径强调：快速定位考点、快速排除错误选项、高考常见设坑方式、下次类似题怎么快速判断。",
-      "家长摘要强调：孩子是基础漏洞、综合迁移问题，还是应试判断问题。",
-      "讲解口径：高三阶段重点不是只看会不会，而是能不能在考试中快速识别陷阱。"
-    ].join("\n");
+    return "【高三策略】定位：高考复习与查漏补缺期。强调快速判断考点、常见陷阱、易错点、排除法和得分点。";
   }
 
-  return [
-    "【高二策略】定位：章节攻坚与错因修正期。",
-    "保持当前系统原有高二物化风格，强调章节知识点、核心方法和常见变式。",
-    "找出学生为什么会错，讲清本题对应的章节知识和解题路径。",
-    "错因仍必须从本学科固定错因类型中选择，不按年级自造标签。",
-    "家长摘要强调：当前薄弱章节、错因类型、后续同类训练方向。",
-    "讲解口径：这类题的关键不是记答案，而是判断条件和适用范围。同类题训练要围绕本题错因展开。"
-  ].join("\n");
+  return "【高二策略】定位：章节攻坚与错因修正期。强调章节知识点、核心方法和常见变式。";
 }
 
 function normalizeChoiceAnswer(choiceAnswer: StudyReport["choiceAnswer"]): ChoiceAnswer | null {
