@@ -44,5 +44,5 @@ export async function callOpenAICompatibleModel(
     throw new Error(`${options.providerName} API 没有返回可解析的错题诊断报告。`);
   }
 
-  return normalizeReport(JSON.parse(content));
+  return normalizeReport(JSON.parse(content), { isDiagramQuestion: input.isDiagramQuestion });
 }
