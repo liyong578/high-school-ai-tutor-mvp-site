@@ -412,6 +412,7 @@ function storeImageDataUrl(file: File, onLoad: (dataUrl: string) => void) {
 
 function safeSetSessionItem(key: string, value: string) {
   try {
+    sessionStorage.removeItem(key);
     sessionStorage.setItem(key, value);
   } catch {
     sessionStorage.removeItem(key);
