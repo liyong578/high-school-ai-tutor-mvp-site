@@ -46,26 +46,34 @@ export default function ReportChoiceConsistencyGuard() {
 
 function repairChoiceAnswer(report: CachedReport, questionText: string) {
   const choiceAnswer = report.choiceAnswer;
-  const correctOption = choiceAnswer?.correctOption;
+  const currentOption = choiceAnswer?.correctOption || "";
 
-  if (!choiceAnswer || !correctOption || correctOption === "不确定" || !OPTIONS.includes(correctOption)) return false;
-  if (!hasConflictingChoiceAnswer(report)) return false;
+  if (!choiceAnswer) return false;
 
-  const inferredOption = inferAnswerFromOptionAnalysis(choiceAnswer.optionAnalysis || {}, inferStemRequirement(questionText));
+  const optionAnalysis = choiceAnswer.optionAnalysis || {};
+  const requirement = inferStemRequirement(questionText, optionAnalysis);
+  const inferredOption = inferAnswerFromOptionAnalysis(optionAnalysis, requirement);
+  const needsRepair = currentOption === "不确定" || currentOption === "" || hasConflictingChoiceAnswer(report);
 
-  if (inferredOption) {
+  if (!needsRepair) return false;
+
+  if (inferredOption && inferredOption !== currentOption) {
     choiceAnswer.correctOption = inferredOption;
-    choiceAnswer.correctContent = buildCorrectContent(inferredOption, choiceAnswer.optionAnalysis?.[inferredOption] || "");
-    choiceAnswer.reason = choiceAnswer.optionAnalysis?.[inferredOption] || `本题应选 ${inferredOption}。`;
+    choiceAnswer.correctContent = buildCorrectContent(inferredOption, optionAnalysis[inferredOption] || "");
+    choiceAnswer.reason = optionAnalysis[inferredOption] || `本题应选 ${inferredOption}。`;
     choiceAnswer.consistencyWarning = "";
-  } else {
+    return true;
+  }
+
+  if (currentOption !== "不确定" || choiceAnswer.correctContent !== warningText || choiceAnswer.reason !== warningText) {
     choiceAnswer.correctOption = "不确定";
     choiceAnswer.correctContent = warningText;
     choiceAnswer.reason = warningText;
     choiceAnswer.consistencyWarning = warningText;
+    return true;
   }
 
-  return true;
+  return false;
 }
 
 function hasConflictingChoiceAnswer(report: CachedReport) {
@@ -95,9 +103,15 @@ function inferAnswerFromOptionAnalysis(optionAnalysis: Record<string, string>, r
   return candidates.length === 1 ? candidates[0] : "";
 }
 
-function inferStemRequirement(questionText: string): StemRequirement {
+function inferStemRequirement(questionText: string, optionAnalysis: Record<string, string>): StemRequirement {
   if (/不正确的是|错误的是|不符合的是|不合理的是|不可能的是/.test(questionText)) return "incorrect";
   if (/正确的是|正确的有|可能正确的是|一定正确的是|符合的是|合理的是/.test(questionText)) return "correct";
+
+  const correctCount = OPTIONS.filter((option) => saysCorrect(optionAnalysis[option] || "") && !saysWrong(optionAnalysis[option] || "")).length;
+  const wrongCount = OPTIONS.filter((option) => saysWrong(optionAnalysis[option] || "") && !saysCorrect(optionAnalysis[option] || "")).length;
+
+  if (correctCount === 1 && wrongCount >= 1) return "correct";
+  if (wrongCount === 1 && correctCount >= 1) return "incorrect";
   return "unknown";
 }
 
