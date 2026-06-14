@@ -17,7 +17,6 @@ type CachedReport = {
 type StemRequirement = "correct" | "incorrect" | "unknown";
 
 const OPTIONS = ["A", "B", "C", "D"];
-const reloadMarker = "choiceConsistencyGuardReloaded";
 const warningText = "本题诊断结果存在不一致，请重新诊断。";
 
 export default function ReportChoiceConsistencyGuard() {
@@ -36,19 +35,9 @@ export default function ReportChoiceConsistencyGuard() {
       if (!repaired) return;
 
       sessionStorage.setItem("latestStudyReport", JSON.stringify(report));
-
-      if (sessionStorage.getItem(reloadMarker) !== "true") {
-        sessionStorage.setItem(reloadMarker, "true");
-        window.location.reload();
-      }
+      window.location.reload();
     } catch {
       // Keep the report readable if cached data is not valid JSON.
-    }
-  }, [pathname]);
-
-  useEffect(() => {
-    if (pathname !== "/report") {
-      sessionStorage.removeItem(reloadMarker);
     }
   }, [pathname]);
 
