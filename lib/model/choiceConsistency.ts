@@ -28,7 +28,8 @@ function normalizeStableChoiceAnswer(choiceAnswer: StudyReport["choiceAnswer"]):
   const optionJudgements = normalizeOptionJudgements(raw.optionJudgements || raw.option_judgements);
   const explicitFinalAnswer = normalizeFinalAnswer(raw.finalAnswer || raw.final_answer || "");
   const derivedFinalAnswer = optionJudgements ? deriveFinalAnswer(stemRequirement, optionJudgements) : "";
-  const finalAnswer = explicitFinalAnswer || derivedFinalAnswer;
+  const explicitHasConflict = Boolean(explicitFinalAnswer && optionJudgements && getConsistencyWarning(explicitFinalAnswer, stemRequirement, optionJudgements));
+  const finalAnswer = explicitHasConflict && derivedFinalAnswer ? derivedFinalAnswer : explicitFinalAnswer || derivedFinalAnswer;
   const commonMistake = String(raw.commonMistake || raw.common_mistake || raw.commonTrap || "").trim();
 
   const fallbackOptionAnalysis = {
@@ -68,8 +69,8 @@ function normalizeStableChoiceAnswer(choiceAnswer: StudyReport["choiceAnswer"]):
     commonMistake,
     consistencyWarning,
     correctOption,
-    correctContent: consistencyWarning ? warningText : choiceAnswer.correctContent || `本题应选 ${finalAnswer}`,
-    reason: consistencyWarning ? warningText : choiceAnswer.reason || `本题应选 ${finalAnswer}。`,
+    correctContent: consistencyWarning ? warningText : getFinalReasonText(finalOptions, optionJudgements) || choiceAnswer.correctContent || `本题应选 ${finalAnswer}`,
+    reason: consistencyWarning ? warningText : getFinalReasonText(finalOptions, optionJudgements) || choiceAnswer.reason || `本题应选 ${finalAnswer}。`,
     optionAnalysis: {
       A: optionJudgements.A.reason || fallbackOptionAnalysis.A,
       B: optionJudgements.B.reason || fallbackOptionAnalysis.B,
@@ -144,6 +145,11 @@ function getConsistencyWarning(finalAnswer: string, stemRequirement: NonNullable
   }
 
   return warningText;
+}
+
+function getFinalReasonText(finalOptions: Option[], optionJudgements: NonNullable<ChoiceAnswer["optionJudgements"]>) {
+  if (finalOptions.length !== 1) return "";
+  return optionJudgements[finalOptions[0]].reason;
 }
 
 function parseAnswerOptions(value: string): Option[] {
