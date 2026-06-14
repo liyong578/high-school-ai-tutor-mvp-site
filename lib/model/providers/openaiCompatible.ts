@@ -58,5 +58,11 @@ export async function callOpenAICompatibleModel(
     throw new Error(`${options.providerName} API 没有返回可解析的错题诊断报告。`);
   }
 
-  return stabilizeChoiceAnswer(normalizeReport(JSON.parse(content), { isDiagramQuestion: input.isDiagramQuestion }));
+  const rawReport = JSON.parse(content) as StudyReport;
+  const normalizedReport = normalizeReport(rawReport, { isDiagramQuestion: input.isDiagramQuestion });
+
+  return stabilizeChoiceAnswer({
+    ...normalizedReport,
+    choiceAnswer: rawReport.choiceAnswer || normalizedReport.choiceAnswer
+  });
 }
