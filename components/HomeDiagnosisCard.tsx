@@ -59,7 +59,7 @@ export default function HomeDiagnosisCard() {
     }
   }
 
-  function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
+  async function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] || null;
 
     setDiagramUnderstanding("");
@@ -75,15 +75,26 @@ export default function HomeDiagnosisCard() {
       return;
     }
 
-    setImageFile(file);
     setImageName(file.name || "已选择图片");
     setMessage("图片已准备好。普通题点自动识题；有图像、坐标图、装置图时点图形题。");
     setError("");
-    storeImageDataUrl(file, (dataUrl) => {
-      setImagePreview(dataUrl);
-      safeSetSessionItem("latestQuestionImageDataUrl", dataUrl);
-    });
-    event.currentTarget.value = "";
+
+    try {
+      const compressedFile = await compressImageIfNeeded(file);
+      setImageFile(compressedFile);
+      storeImageDataUrl(compressedFile, (dataUrl) => {
+        setImagePreview(dataUrl);
+        safeSetSessionItem("latestQuestionImageDataUrl", dataUrl);
+      });
+    } catch {
+      setImageFile(file);
+      storeImageDataUrl(file, (dataUrl) => {
+        setImagePreview(dataUrl);
+        safeSetSessionItem("latestQuestionImageDataUrl", dataUrl);
+      });
+    } finally {
+      event.currentTarget.value = "";
+    }
   }
 
   async function handleRecognizeImage(mode: OcrMode = "auto") {
@@ -417,4 +428,45 @@ function safeSetSessionItem(key: string, value: string) {
   } catch {
     sessionStorage.removeItem(key);
   }
+}
+
+async function compressImageIfNeeded(file: File) {
+  if (file.size <= 800 * 1024 || !file.type.startsWith("image/")) return file;
+
+  const bitmap = await createImageBitmap(file);
+  const maxSide = 1280;
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const context = canvas.getContext("2d");
+
+  if (!context) {
+    bitmap.close();
+    return file;
+  }
+
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+
+  let quality = 0.78;
+  let blob = await canvasToBlob(canvas, "image/jpeg", quality);
+
+  while (blob.size > 800 * 1024 && quality > 0.52) {
+    quality -= 0.08;
+    blob = await canvasToBlob(canvas, "image/jpeg", quality);
+  }
+
+  if (blob.size >= file.size) return file;
+
+  return new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), { type: blob.type });
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number) {
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error("图片压缩失败"));
+    }, type, quality);
+  });
 }
