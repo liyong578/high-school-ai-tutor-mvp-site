@@ -438,15 +438,25 @@ async function compressImageIfNeeded(file: File) {
   const maxSide = 1280;
   const sourceWidth = Math.max(1, image.naturalWidth || image.width);
   const sourceHeight = Math.max(1, image.naturalHeight || image.height);
+  const shouldRotateToLandscape = sourceHeight / sourceWidth >= 1.35;
   const scale = Math.min(1, maxSide / Math.max(sourceWidth, sourceHeight));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(sourceWidth * scale));
-  canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+  canvas.width = Math.max(1, Math.round((shouldRotateToLandscape ? sourceHeight : sourceWidth) * scale));
+  canvas.height = Math.max(1, Math.round((shouldRotateToLandscape ? sourceWidth : sourceHeight) * scale));
   const context = canvas.getContext("2d");
 
   if (!context) return file;
 
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const drawWidth = Math.max(1, Math.round(sourceWidth * scale));
+  const drawHeight = Math.max(1, Math.round(sourceHeight * scale));
+
+  if (shouldRotateToLandscape) {
+    context.translate(0, canvas.height);
+    context.rotate(-Math.PI / 2);
+    context.drawImage(image, 0, 0, drawWidth, drawHeight);
+  } else {
+    context.drawImage(image, 0, 0, drawWidth, drawHeight);
+  }
 
   let quality = 0.78;
   let blob = await canvasToBlob(canvas, "image/jpeg", quality);
