@@ -31,7 +31,7 @@ export default function ReportChoiceConsistencyGuard() {
 
       const report = JSON.parse(stored) as CachedReport;
       const questionText = sessionStorage.getItem("latestQuestionText") || "";
-      const repaired = repairChoiceAnswer(report, questionText);
+      const repaired = repairCachedChoiceReport(report, questionText);
       if (!repaired) return;
 
       sessionStorage.setItem("latestStudyReport", JSON.stringify(report));
@@ -44,7 +44,7 @@ export default function ReportChoiceConsistencyGuard() {
   return null;
 }
 
-function repairChoiceAnswer(report: CachedReport, questionText: string) {
+export function repairCachedChoiceReport(report: CachedReport, questionText: string) {
   const choiceAnswer = report.choiceAnswer;
   const currentOption = choiceAnswer?.correctOption || "";
 
@@ -86,7 +86,7 @@ function hasConflictingChoiceAnswer(report: CachedReport) {
   const selectedAnalysis = optionAnalysis[correctOption] || "";
   const otherCorrectOption = OPTIONS.some((option) => option !== correctOption && saysCorrect(optionAnalysis[option] || ""));
   const selectedSaysWrong = saysWrong(selectedAnalysis);
-  const trapMentionsSelected = new RegExp(`误选\\s*${correctOption}|易错[^。；;]*${correctOption}|最易误选\\s*${correctOption}`).test(choiceAnswer.commonTrap || "");
+  const trapMentionsSelected = new RegExp(`误选\s*${correctOption}|易错[^。；;]*${correctOption}|最易误选\s*${correctOption}`).test(choiceAnswer.commonTrap || "");
   const reasonSaysSelectedWrong = saysWrong(choiceAnswer.reason || "") && new RegExp(correctOption).test(choiceAnswer.reason || "");
 
   return selectedSaysWrong || trapMentionsSelected || (otherCorrectOption && reasonSaysSelectedWrong);
@@ -110,7 +110,7 @@ function inferStemRequirement(questionText: string, optionAnalysis: Record<strin
   const correctCount = OPTIONS.filter((option) => saysCorrect(optionAnalysis[option] || "") && !saysWrong(optionAnalysis[option] || "")).length;
   const wrongCount = OPTIONS.filter((option) => saysWrong(optionAnalysis[option] || "") && !saysCorrect(optionAnalysis[option] || "")).length;
 
-  if (correctCount === 1 && wrongCount >= 1) return "correct";
+  if (correctCount === 1) return "correct";
   if (wrongCount === 1 && correctCount >= 1) return "incorrect";
   return "unknown";
 }
