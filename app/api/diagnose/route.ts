@@ -31,22 +31,27 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const grade = normalizeGrade(body.grade);
-    const diagramDescription = safeString(body.diagramDescription);
+    const isDiagramQuestion = body.isDiagramQuestion === true || body.isDiagramQuestion === "true";
+    const diagramUnderstanding = safeString(body.diagramUnderstanding) || safeString(body.diagramDescription);
     const modelStartedAt = Date.now();
     const report = await runDiagnosis({
       subject: body.subject,
       grade,
       chapter: body.chapter,
-      question: mergeQuestionWithDiagramDescription(body.question, diagramDescription),
+      question: mergeQuestionWithDiagramDescription(body.question, diagramUnderstanding, isDiagramQuestion),
       studentAnswer: body.studentAnswer,
       stuckPoint: body.stuckPoint,
-      diagramDescription
+      diagramDescription: diagramUnderstanding,
+      diagramUnderstanding,
+      isDiagramQuestion
     });
     const diagnoseModelCallMs = Date.now() - modelStartedAt;
     const lightweightReport = {
       ...report,
       grade: report.grade || grade,
-      diagramDescription: report.diagramDescription || diagramDescription,
+      diagramDescription: report.diagramDescription || diagramUnderstanding,
+      diagramUnderstanding: report.diagramUnderstanding || diagramUnderstanding,
+      isDiagramQuestion,
       practiceQuestions: []
     };
 
@@ -58,7 +63,8 @@ export async function POST(request: Request) {
 
     const diagnoseTotalMs = Date.now() - startedAt;
     console.info("[Diagnose API] grade:", grade);
-    console.info("[Diagnose API] diagramDescriptionLength:", diagramDescription.length);
+    console.info("[Diagnose API] isDiagramQuestion:", isDiagramQuestion);
+    console.info("[Diagnose API] diagramUnderstandingLength:", diagramUnderstanding.length);
     console.info("[Diagnose API] diagnoseModelCallMs:", diagnoseModelCallMs);
     console.info("[Diagnose API] diagnoseTotalMs:", diagnoseTotalMs);
     console.info("[Diagnose API] outputLength:", JSON.stringify(lightweightReport).length);
@@ -90,12 +96,12 @@ function safeString(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function mergeQuestionWithDiagramDescription(question: unknown, diagramDescription: string) {
+function mergeQuestionWithDiagramDescription(question: unknown, diagramUnderstanding: string, isDiagramQuestion: boolean) {
   const text = safeString(question);
-  if (!diagramDescription) return text;
-  if (text.includes(diagramDescription)) return text;
+  if (!isDiagramQuestion || !diagramUnderstanding) return text;
+  if (text.includes(diagramUnderstanding)) return text;
 
-  return `${text}\n\n图形信息：\n${diagramDescription}`;
+  return `${text}\n\n是否图形题：是\n图形信息理解：\n${diagramUnderstanding}`;
 }
 
 function classifyDiagnoseError(error: unknown) {
