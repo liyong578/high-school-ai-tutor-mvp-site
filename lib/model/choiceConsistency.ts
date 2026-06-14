@@ -23,9 +23,9 @@ function normalizeStableChoiceAnswer(choiceAnswer: StudyReport["choiceAnswer"]):
   if (!choiceAnswer) return null;
 
   const raw = choiceAnswer as RawChoiceAnswer;
-  const stemRequirement = normalizeStemRequirement(raw.stemRequirement || raw.stem_requirement || "其他");
-  const questionType = normalizeQuestionType(raw.questionType || raw.question_type || "unknown");
   const optionJudgements = normalizeOptionJudgements(raw.optionJudgements || raw.option_judgements);
+  const stemRequirement = normalizeStemRequirement(raw.stemRequirement || raw.stem_requirement || inferStemRequirementFromJudgements(optionJudgements));
+  const questionType = normalizeQuestionType(raw.questionType || raw.question_type || "unknown");
   const explicitFinalAnswer = normalizeFinalAnswer(raw.finalAnswer || raw.final_answer || "");
   const derivedFinalAnswer = optionJudgements ? deriveFinalAnswer(stemRequirement, optionJudgements) : "";
   const explicitHasConflict = Boolean(explicitFinalAnswer && optionJudgements && getConsistencyWarning(explicitFinalAnswer, stemRequirement, optionJudgements));
@@ -118,6 +118,16 @@ function normalizeOptionJudgements(value: unknown): ChoiceAnswer["optionJudgemen
 
 function normalizeJudgement(value: unknown): ChoiceJudgement {
   return value === "correct" || value === "incorrect" ? value : "unknown";
+}
+
+function inferStemRequirementFromJudgements(optionJudgements: ChoiceAnswer["optionJudgements"] | null): NonNullable<ChoiceAnswer["stemRequirement"]> {
+  if (!optionJudgements) return "其他";
+  const correctCount = OPTIONS.filter((option) => optionJudgements[option].judgement === "correct").length;
+  const incorrectCount = OPTIONS.filter((option) => optionJudgements[option].judgement === "incorrect").length;
+
+  if (correctCount === 1) return "选择正确项";
+  if (incorrectCount === 1 && correctCount >= 1) return "选择错误项";
+  return "其他";
 }
 
 function deriveFinalAnswer(stemRequirement: NonNullable<ChoiceAnswer["stemRequirement"]>, optionJudgements: NonNullable<ChoiceAnswer["optionJudgements"]>) {
