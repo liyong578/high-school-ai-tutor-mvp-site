@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import AppSidebar from "@/components/AppSidebar";
 import BrandLogo from "@/components/BrandLogo";
+import ReportChoiceConsistencyGuard from "@/components/ReportChoiceConsistencyGuard";
 import ReportVoiceControls from "@/components/ReportVoiceControls";
 
 type AppShellProps = {
@@ -47,6 +48,7 @@ export default function AppShell({ title = "练会物化", children }: AppShellP
           </div>
         </header>
         <main className="lh-content">
+          <ReportChoiceConsistencyGuard />
           <ReportVoiceControls />
           {children}
         </main>
