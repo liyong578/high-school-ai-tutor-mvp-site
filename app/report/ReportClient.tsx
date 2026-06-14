@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import AppShell from "@/components/AppShell";
 import FormulaRenderer from "@/components/FormulaRenderer";
+import { repairCachedChoiceReport } from "@/components/ReportChoiceConsistencyGuard";
 import ToolboxCard from "@/components/ToolboxCard";
 import { mockReport } from "@/lib/mockReport";
 import type { ChoiceAnswer, Grade, PracticeQuestion, StudyReport } from "@/lib/types";
@@ -47,6 +48,10 @@ export default function ReportClient() {
     const storedDiagramPreview = sessionStorage.getItem("latestDiagramImageDataUrl") || "";
     const storedIsDiagramQuestion = sessionStorage.getItem("latestIsDiagramQuestion") === "true";
     const parsedReport = stored ? JSON.parse(stored) as StudyReport : mockReport("physics", "不确定");
+    const choiceRepaired = repairCachedChoiceReport(parsedReport, storedQuestion);
+    if (choiceRepaired) {
+      sessionStorage.setItem("latestStudyReport", JSON.stringify(parsedReport));
+    }
     const isDiagramQuestion = Boolean(parsedReport.isDiagramQuestion || storedIsDiagramQuestion);
     const initialReport = {
       ...parsedReport,
@@ -605,7 +610,7 @@ function PracticeQuestionCard({ item, state, updateState, onSubmit }: {
         <div className="lh-solution-box">
           <p><strong>参考答案：</strong><FormulaRenderer inline text={item.expectedAnswer || item.answer || "暂无参考答案。"} /></p>
           <p><strong>完整解析：</strong><FormulaRenderer inline text={item.solution || item.explanation || "暂无完整解析。"} /></p>
-          <p><strong>易错点：</strong><FormulaRenderer inline text={item.commonTrap || "注意不要重复原错因。"} /></p>
+          <p><strong>易错点：</strong><FormulaRenderer inline text={item.commonTrap || "注意不要重复原题中的错因。"} /></p>
         </div>
       ) : null}
     </article>
