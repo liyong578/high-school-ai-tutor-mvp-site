@@ -1,3 +1,4 @@
+import { stabilizeChoiceAnswer } from "@/lib/model/choiceConsistency";
 import { buildDiagnosisSystemPrompt, buildDiagnosisUserPrompt, normalizeReport } from "@/lib/model/reportPrompt";
 import type { DiagnosisInput, StudyReport } from "@/lib/types";
 
@@ -44,5 +45,5 @@ export async function callOpenAICompatibleModel(
     throw new Error(`${options.providerName} API 没有返回可解析的错题诊断报告。`);
   }
 
-  return normalizeReport(JSON.parse(content), { isDiagramQuestion: input.isDiagramQuestion });
+  return stabilizeChoiceAnswer(normalizeReport(JSON.parse(content), { isDiagramQuestion: input.isDiagramQuestion }));
 }
