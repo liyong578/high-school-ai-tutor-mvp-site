@@ -10,6 +10,7 @@ type RawChoiceAnswer = Partial<ChoiceAnswer> & {
 
 const OPTIONS = ["A", "B", "C", "D"] as const;
 type Option = typeof OPTIONS[number];
+const warningText = "本题诊断结果存在不一致，请重新诊断。";
 
 export function stabilizeChoiceAnswer(report: StudyReport): StudyReport {
   return {
@@ -22,10 +23,12 @@ function normalizeStableChoiceAnswer(choiceAnswer: StudyReport["choiceAnswer"]):
   if (!choiceAnswer) return null;
 
   const raw = choiceAnswer as RawChoiceAnswer;
-  const finalAnswer = normalizeFinalAnswer(raw.finalAnswer || raw.final_answer || "");
   const stemRequirement = normalizeStemRequirement(raw.stemRequirement || raw.stem_requirement || "其他");
   const questionType = normalizeQuestionType(raw.questionType || raw.question_type || "unknown");
   const optionJudgements = normalizeOptionJudgements(raw.optionJudgements || raw.option_judgements);
+  const explicitFinalAnswer = normalizeFinalAnswer(raw.finalAnswer || raw.final_answer || "");
+  const derivedFinalAnswer = optionJudgements ? deriveFinalAnswer(stemRequirement, optionJudgements) : "";
+  const finalAnswer = explicitFinalAnswer || derivedFinalAnswer;
   const commonMistake = String(raw.commonMistake || raw.common_mistake || raw.commonTrap || "").trim();
 
   const fallbackOptionAnalysis = {
@@ -43,10 +46,10 @@ function normalizeStableChoiceAnswer(choiceAnswer: StudyReport["choiceAnswer"]):
       finalAnswer: "",
       optionJudgements: optionJudgements || undefined,
       commonMistake,
-      consistencyWarning: "本题诊断结果存在不一致，请重新诊断。",
+      consistencyWarning: warningText,
       correctOption: "不确定",
-      correctContent: "本题诊断结果存在不一致，请重新诊断。",
-      reason: "本题诊断结果存在不一致，请重新诊断。",
+      correctContent: warningText,
+      reason: warningText,
       optionAnalysis: fallbackOptionAnalysis,
       commonTrap: commonMistake || choiceAnswer.commonTrap || "请重新诊断后再查看易错提醒。"
     };
@@ -65,8 +68,8 @@ function normalizeStableChoiceAnswer(choiceAnswer: StudyReport["choiceAnswer"]):
     commonMistake,
     consistencyWarning,
     correctOption,
-    correctContent: consistencyWarning ? "本题诊断结果存在不一致，请重新诊断。" : choiceAnswer.correctContent || `本题应选 ${finalAnswer}`,
-    reason: consistencyWarning ? "本题诊断结果存在不一致，请重新诊断。" : choiceAnswer.reason || `本题应选 ${finalAnswer}。`,
+    correctContent: consistencyWarning ? warningText : choiceAnswer.correctContent || `本题应选 ${finalAnswer}`,
+    reason: consistencyWarning ? warningText : choiceAnswer.reason || `本题应选 ${finalAnswer}。`,
     optionAnalysis: {
       A: optionJudgements.A.reason || fallbackOptionAnalysis.A,
       B: optionJudgements.B.reason || fallbackOptionAnalysis.B,
@@ -116,19 +119,31 @@ function normalizeJudgement(value: unknown): ChoiceJudgement {
   return value === "correct" || value === "incorrect" ? value : "unknown";
 }
 
-function getConsistencyWarning(finalAnswer: string, stemRequirement: NonNullable<ChoiceAnswer["stemRequirement"]>, optionJudgements: NonNullable<ChoiceAnswer["optionJudgements"]>) {
-  const finalOptions = parseAnswerOptions(finalAnswer);
-  if (!finalOptions.length) return "本题诊断结果存在不一致，请重新诊断。";
-
+function deriveFinalAnswer(stemRequirement: NonNullable<ChoiceAnswer["stemRequirement"]>, optionJudgements: NonNullable<ChoiceAnswer["optionJudgements"]>) {
   if (stemRequirement === "选择正确项") {
-    return finalOptions.every((option) => optionJudgements[option].judgement === "correct") ? "" : "本题诊断结果存在不一致，请重新诊断。";
+    return OPTIONS.filter((option) => optionJudgements[option].judgement === "correct").join("");
   }
 
   if (stemRequirement === "选择不正确项" || stemRequirement === "选择错误项") {
-    return finalOptions.every((option) => optionJudgements[option].judgement === "incorrect") ? "" : "本题诊断结果存在不一致，请重新诊断。";
+    return OPTIONS.filter((option) => optionJudgements[option].judgement === "incorrect").join("");
   }
 
-  return "本题诊断结果存在不一致，请重新诊断。";
+  return "";
+}
+
+function getConsistencyWarning(finalAnswer: string, stemRequirement: NonNullable<ChoiceAnswer["stemRequirement"]>, optionJudgements: NonNullable<ChoiceAnswer["optionJudgements"]>) {
+  const finalOptions = parseAnswerOptions(finalAnswer);
+  if (!finalOptions.length) return warningText;
+
+  if (stemRequirement === "选择正确项") {
+    return finalOptions.every((option) => optionJudgements[option].judgement === "correct") ? "" : warningText;
+  }
+
+  if (stemRequirement === "选择不正确项" || stemRequirement === "选择错误项") {
+    return finalOptions.every((option) => optionJudgements[option].judgement === "incorrect") ? "" : warningText;
+  }
+
+  return warningText;
 }
 
 function parseAnswerOptions(value: string): Option[] {
