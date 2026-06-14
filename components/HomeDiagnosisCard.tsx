@@ -12,6 +12,7 @@ type OcrResponse = {
   extractedText?: string;
   enhancedText?: string;
   diagramDescription?: string;
+  diagramUnderstanding?: string;
   subjectGuess?: "physics" | "chemistry" | "unknown";
   userMessage?: string;
   message?: string;
@@ -35,6 +36,9 @@ export default function HomeDiagnosisCard() {
   const [stuckPoint, setStuckPoint] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imageName, setImageName] = useState("");
+  const [imagePreview, setImagePreview] = useState("");
+  const [diagramUnderstanding, setDiagramUnderstanding] = useState("");
+  const [isDiagramQuestion, setIsDiagramQuestion] = useState(false);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrMode, setOcrMode] = useState<OcrMode>("auto");
   const [diagnosisLoading, setDiagnosisLoading] = useState(false);
@@ -58,9 +62,14 @@ export default function HomeDiagnosisCard() {
   function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] || null;
 
+    setDiagramUnderstanding("");
+    setIsDiagramQuestion(false);
+    clearDiagramSession();
+
     if (!file) {
       setImageFile(null);
       setImageName("");
+      setImagePreview("");
       setMessage("");
       setError(`没有选择图片。${uploadHelpText}`);
       return;
@@ -70,6 +79,10 @@ export default function HomeDiagnosisCard() {
     setImageName(file.name || "已选择图片");
     setMessage("图片已准备好。普通题点自动识题；有图像、坐标图、装置图时点图形题。");
     setError("");
+    storeImageDataUrl(file, (dataUrl) => {
+      setImagePreview(dataUrl);
+      sessionStorage.setItem("latestQuestionImageDataUrl", dataUrl);
+    });
     event.currentTarget.value = "";
   }
 
@@ -112,11 +125,16 @@ export default function HomeDiagnosisCard() {
         throw new Error(data.message || "题目内容未能完整提取，你可以手动输入题干、选项和公式。");
       }
 
-      setQuestion(mode === "enhance" ? mergeEnhancedQuestion(question, data.extractedText, data.diagramDescription || "") : data.extractedText);
+      const nextIsDiagramQuestion = mode === "enhance";
+      const nextDiagramUnderstanding = nextIsDiagramQuestion ? (data.diagramUnderstanding || data.diagramDescription || "").trim() : "";
+      setIsDiagramQuestion(nextIsDiagramQuestion);
+      setDiagramUnderstanding(nextDiagramUnderstanding);
+      storeDiagramSession(nextIsDiagramQuestion, nextDiagramUnderstanding, imagePreview);
+      setQuestion(nextIsDiagramQuestion ? mergeEnhancedQuestion(question, data.extractedText, nextDiagramUnderstanding) : data.extractedText);
       if (data.subjectGuess === "physics" || data.subjectGuess === "chemistry") {
         setSubject(data.subjectGuess);
       }
-      setMessage(mode === "enhance" ? data.userMessage || "图形内容已补充，请检查是否完整。" : "请检查题干、选项和公式是否完整，确认后再开始诊断。");
+      setMessage(nextIsDiagramQuestion ? data.userMessage || "图形信息已补充，请检查是否完整。" : "请检查题干、选项和公式是否完整，确认后再开始诊断。");
     } catch (err) {
       setError(err instanceof Error ? err.message : "题目内容未能完整提取，你可以手动输入题干、选项和公式。");
       setMessage("");
@@ -147,7 +165,10 @@ export default function HomeDiagnosisCard() {
           chapter: "不确定",
           question,
           studentAnswer,
-          stuckPoint
+          stuckPoint,
+          isDiagramQuestion,
+          diagramDescription: diagramUnderstanding,
+          diagramUnderstanding
         })
       });
       const data = await response.json();
@@ -162,8 +183,23 @@ export default function HomeDiagnosisCard() {
         throw new Error(data.message || "错题诊断失败，请稍后重试。");
       }
 
+      const questionImagePreview = imagePreview || sessionStorage.getItem("latestQuestionImageDataUrl") || "";
+      const diagramImagePreview = isDiagramQuestion ? sessionStorage.getItem("latestDiagramImageDataUrl") || questionImagePreview : "";
+      const reportPayload = {
+        ...data.report,
+        grade: data.report?.grade || grade,
+        isDiagramQuestion,
+        diagramDescription: data.report?.diagramDescription || diagramUnderstanding,
+        diagramUnderstanding: data.report?.diagramUnderstanding || diagramUnderstanding,
+        questionImagePreview: isDiagramQuestion ? questionImagePreview : "",
+        diagramImagePreview
+      };
+
       sessionStorage.setItem("latestQuestionText", question);
-      sessionStorage.setItem("latestStudyReport", JSON.stringify({ ...data.report, grade: data.report?.grade || grade }));
+      sessionStorage.setItem("latestIsDiagramQuestion", isDiagramQuestion ? "true" : "false");
+      sessionStorage.setItem("latestDiagramDescription", diagramUnderstanding);
+      sessionStorage.setItem("latestDiagramUnderstanding", diagramUnderstanding);
+      sessionStorage.setItem("latestStudyReport", JSON.stringify(reportPayload));
       router.push("/report");
     } catch (err) {
       setError(err instanceof Error ? err.message : "错题诊断失败，请稍后重试。");
@@ -200,6 +236,11 @@ export default function HomeDiagnosisCard() {
         <span className="lh-upload-icon">图</span>
         <strong>上传错题图片</strong>
         <p>{imageName || "识别后会先变成可修改文字，再开始诊断。"}</p>
+        {imagePreview ? (
+          <div className="lh-home-image-preview">
+            <img alt="错题图片预览" src={imagePreview} />
+          </div>
+        ) : null}
         <label
           className="lh-primary-button lh-file-upload-label"
           htmlFor="homeQuestionImage"
@@ -313,14 +354,64 @@ export default function HomeDiagnosisCard() {
           line-height: 1.55;
           max-width: 280px;
         }
+        .lh-home-image-preview {
+          border: 1px solid #dbeafe;
+          border-radius: 8px;
+          margin: 8px auto 12px;
+          max-height: 180px;
+          max-width: min(320px, 100%);
+          overflow: hidden;
+          width: 100%;
+        }
+        .lh-home-image-preview img {
+          display: block;
+          height: 100%;
+          max-height: 180px;
+          object-fit: contain;
+          width: 100%;
+        }
       `}</style>
     </form>
   );
 }
 
-function mergeEnhancedQuestion(currentQuestion: string, extractedText: string, diagramDescription: string) {
+function mergeEnhancedQuestion(currentQuestion: string, extractedText: string, diagramUnderstanding: string) {
   if (!currentQuestion.trim()) return extractedText;
-  if (!diagramDescription.trim()) return extractedText || currentQuestion;
-  if (currentQuestion.includes(diagramDescription)) return currentQuestion;
-  return `${currentQuestion.trim()}\n\n图形信息：\n${diagramDescription.trim()}`;
+  if (!diagramUnderstanding.trim()) return extractedText || currentQuestion;
+  if (currentQuestion.includes(diagramUnderstanding)) return currentQuestion;
+  return `${currentQuestion.trim()}\n\n图形信息理解：\n${diagramUnderstanding.trim()}`;
+}
+
+function storeDiagramSession(isDiagramQuestion: boolean, diagramUnderstanding: string, imagePreview: string) {
+  sessionStorage.setItem("latestIsDiagramQuestion", isDiagramQuestion ? "true" : "false");
+  sessionStorage.setItem("latestDiagramDescription", diagramUnderstanding);
+  sessionStorage.setItem("latestDiagramUnderstanding", diagramUnderstanding);
+
+  if (isDiagramQuestion && imagePreview) {
+    sessionStorage.setItem("latestDiagramImageDataUrl", imagePreview);
+  } else {
+    sessionStorage.removeItem("latestDiagramImageDataUrl");
+  }
+}
+
+function clearDiagramSession() {
+  sessionStorage.setItem("latestIsDiagramQuestion", "false");
+  sessionStorage.removeItem("latestDiagramDescription");
+  sessionStorage.removeItem("latestDiagramUnderstanding");
+  sessionStorage.removeItem("latestDiagramImageDataUrl");
+  sessionStorage.removeItem("latestQuestionImageDataUrl");
+}
+
+function storeImageDataUrl(file: File, onLoad: (dataUrl: string) => void) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (typeof reader.result === "string") {
+      try {
+        onLoad(reader.result);
+      } catch {
+        sessionStorage.removeItem("latestQuestionImageDataUrl");
+      }
+    }
+  };
+  reader.readAsDataURL(file);
 }
