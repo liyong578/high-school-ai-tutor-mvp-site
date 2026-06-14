@@ -30,7 +30,6 @@ const defaultPracticeState: PracticeState = {
 export default function ReportClient() {
   const [report, setReport] = useState<StudyReport | null>(null);
   const [originalQuestion, setOriginalQuestion] = useState("");
-  const [originalImagePreview, setOriginalImagePreview] = useState("");
   const [practiceQuestions, setPracticeQuestions] = useState<PracticeQuestion[]>([]);
   const [practiceStates, setPracticeStates] = useState<Record<string, PracticeState>>({});
   const [practiceLoading, setPracticeLoading] = useState(false);
@@ -43,16 +42,23 @@ export default function ReportClient() {
     const stored = sessionStorage.getItem("latestStudyReport");
     const storedQuestion = sessionStorage.getItem("latestQuestionText") || "";
     const storedDiagramDescription = sessionStorage.getItem("latestDiagramDescription") || "";
+    const storedDiagramUnderstanding = sessionStorage.getItem("latestDiagramUnderstanding") || storedDiagramDescription;
     const storedImagePreview = sessionStorage.getItem("latestQuestionImageDataUrl") || "";
+    const storedDiagramPreview = sessionStorage.getItem("latestDiagramImageDataUrl") || "";
+    const storedIsDiagramQuestion = sessionStorage.getItem("latestIsDiagramQuestion") === "true";
     const parsedReport = stored ? JSON.parse(stored) as StudyReport : mockReport("physics", "不确定");
+    const isDiagramQuestion = Boolean(parsedReport.isDiagramQuestion || storedIsDiagramQuestion);
     const initialReport = {
       ...parsedReport,
       grade: normalizeGrade(parsedReport.grade),
-      diagramDescription: parsedReport.diagramDescription || storedDiagramDescription
+      isDiagramQuestion,
+      diagramDescription: parsedReport.diagramDescription || storedDiagramDescription,
+      diagramUnderstanding: parsedReport.diagramUnderstanding || storedDiagramUnderstanding,
+      questionImagePreview: parsedReport.questionImagePreview || (isDiagramQuestion ? storedImagePreview : ""),
+      diagramImagePreview: parsedReport.diagramImagePreview || (isDiagramQuestion ? storedDiagramPreview : "")
     };
     setReport(initialReport);
     setOriginalQuestion(storedQuestion);
-    setOriginalImagePreview(storedImagePreview);
 
     const cacheKey = buildPracticeCacheKey(storedQuestion, initialReport);
     const cached = sessionStorage.getItem(cacheKey);
@@ -73,8 +79,10 @@ export default function ReportClient() {
 
   const currentReport = report;
   const reportGrade = normalizeGrade(currentReport?.grade);
-  const diagramDescription = currentReport?.diagramDescription?.trim() || "";
-  const shouldShowDiagramCard = hasUsefulDiagramDescription(diagramDescription);
+  const diagramUnderstanding = currentReport?.diagramUnderstanding?.trim() || currentReport?.diagramDescription?.trim() || "";
+  const shouldShowDiagramModules = Boolean(currentReport?.isDiagramQuestion);
+  const questionImagePreview = currentReport?.questionImagePreview || "";
+  const diagramImagePreview = currentReport?.diagramImagePreview || "";
   const practiceCacheKey = useMemo(() => (currentReport ? buildPracticeCacheKey(originalQuestion, currentReport) : ""), [originalQuestion, currentReport]);
 
   if (!currentReport) {
@@ -152,7 +160,7 @@ export default function ReportClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           originalQuestion,
-          diagramDescription: currentReport.diagramDescription || "",
+          diagramDescription: currentReport.diagramUnderstanding || currentReport.diagramDescription || "",
           grade: reportGrade,
           subject: currentReport.topicCard.subject === "化学" ? "chemistry" : "physics",
           chapter: currentReport.topicCard.chapter,
@@ -247,21 +255,12 @@ export default function ReportClient() {
               ? <ChoiceAnswerCard choiceAnswer={currentReport.choiceAnswer} />
               : <ReferenceAnswerCard report={currentReport} />}
 
-            {shouldShowDiagramCard ? (
-              <section className="lh-card lh-diagram-card">
-                <div className="lh-section-head compact">
-                  <h2>图形信息</h2>
-                  <p>保留原题图片和文字化图形描述，方便对照理解。</p>
-                </div>
-                {originalImagePreview ? (
-                  <div className="lh-diagram-preview">
-                    <img alt="原题图片预览" src={originalImagePreview} />
-                  </div>
-                ) : null}
-                <div className="lh-compact-text">
-                  <FormulaRenderer text={diagramDescription} />
-                </div>
-              </section>
+            {shouldShowDiagramModules ? (
+              <DiagramReportSections
+                diagramImagePreview={diagramImagePreview}
+                diagramUnderstanding={diagramUnderstanding}
+                questionImagePreview={questionImagePreview}
+              />
             ) : null}
 
             <section className="lh-card lh-report-main-card">
@@ -384,7 +383,49 @@ export default function ReportClient() {
   );
 }
 
+function DiagramReportSections({ questionImagePreview, diagramImagePreview, diagramUnderstanding }: { questionImagePreview: string; diagramImagePreview: string; diagramUnderstanding: string }) {
+  return (
+    <>
+      {questionImagePreview ? (
+        <section className="lh-card lh-diagram-card">
+          <div className="lh-section-head compact">
+            <h2>原题图片</h2>
+            <p>保留学生提交的原始错题图，方便对照理解。</p>
+          </div>
+          <div className="lh-diagram-preview">
+            <img alt="原题图片" src={questionImagePreview} />
+          </div>
+        </section>
+      ) : null}
+      {diagramImagePreview && diagramImagePreview !== questionImagePreview ? (
+        <section className="lh-card lh-diagram-card">
+          <div className="lh-section-head compact">
+            <h2>题目图形区域</h2>
+            <p>单独保留题目中的图形部分，便于看图分析。</p>
+          </div>
+          <div className="lh-diagram-preview">
+            <img alt="题目图形区域" src={diagramImagePreview} />
+          </div>
+        </section>
+      ) : null}
+      {hasUsefulDiagramDescription(diagramUnderstanding) ? (
+        <section className="lh-card lh-diagram-card">
+          <div className="lh-section-head compact">
+            <h2>图形信息理解</h2>
+            <p>先把图中的关键关系说清楚，再进入错因诊断。</p>
+          </div>
+          <div className="lh-compact-text">
+            <FormulaRenderer text={diagramUnderstanding} />
+          </div>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
 function FormalExportReport({ refNode, report, reportGrade }: { refNode: RefObject<HTMLDivElement>; report: StudyReport; reportGrade: Grade }) {
+  const diagramUnderstanding = report.diagramUnderstanding || report.diagramDescription || "";
+
   return (
     <div className="lh-print-export-node" ref={refNode}>
       <div className="lh-export-brand-row">
@@ -403,6 +444,27 @@ function FormalExportReport({ refNode, report, reportGrade }: { refNode: RefObje
           <ExportInfo label="难度" value={report.topicCard.difficulty} />
         </div>
       </section>
+
+      {report.isDiagramQuestion && report.questionImagePreview ? (
+        <section className="lh-export-section">
+          <h2>原题图片</h2>
+          <div className="lh-export-image-wrap"><img alt="原题图片" src={report.questionImagePreview} /></div>
+        </section>
+      ) : null}
+
+      {report.isDiagramQuestion && report.diagramImagePreview && report.diagramImagePreview !== report.questionImagePreview ? (
+        <section className="lh-export-section">
+          <h2>题目图形区域</h2>
+          <div className="lh-export-image-wrap"><img alt="题目图形区域" src={report.diagramImagePreview} /></div>
+        </section>
+      ) : null}
+
+      {report.isDiagramQuestion && hasUsefulDiagramDescription(diagramUnderstanding) ? (
+        <section className="lh-export-section">
+          <h2>图形信息理解</h2>
+          <p><FormulaRenderer text={diagramUnderstanding} /></p>
+        </section>
+      ) : null}
 
       <section className="lh-export-section">
         <h2>知识点</h2>
@@ -609,7 +671,7 @@ function findStepContent(report: StudyReport, keywords: string[]) {
 }
 
 function buildPracticeCacheKey(question: string, report: StudyReport) {
-  const source = [normalizeGrade(report.grade), question, report.diagramDescription || "", report.topicCard.subject, report.topicCard.chapter, report.topicCard.knowledgePoints.join("、"), report.errorDiagnosis.tags.join("、")].join("|");
+  const source = [normalizeGrade(report.grade), question, report.diagramUnderstanding || report.diagramDescription || "", report.topicCard.subject, report.topicCard.chapter, report.topicCard.knowledgePoints.join("、"), report.errorDiagnosis.tags.join("、")].join("|");
   return `practiceQuestions:${hashString(source)}`;
 }
 
@@ -657,6 +719,20 @@ const reportExportStyles = `
   font-size: 14px;
   font-weight: 800;
   margin: 10px 0 0 !important;
+}
+.lh-diagram-preview,
+.lh-export-image-wrap {
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  overflow: hidden;
+  width: 100%;
+}
+.lh-diagram-preview img,
+.lh-export-image-wrap img {
+  display: block;
+  max-height: 420px;
+  object-fit: contain;
+  width: 100%;
 }
 .lh-print-export-node {
   background: #ffffff;
