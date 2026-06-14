@@ -1,4 +1,5 @@
 import { stabilizeChoiceAnswer } from "@/lib/model/choiceConsistency";
+import { runParallelDiagnosis } from "@/lib/model/parallelDiagnosis";
 import { buildDiagnosisSystemPrompt, buildDiagnosisUserPrompt, normalizeReport } from "@/lib/model/reportPrompt";
 import type { DiagnosisInput, StudyReport } from "@/lib/types";
 
@@ -26,32 +27,39 @@ export async function callOpenAICompatibleModel(
   input: DiagnosisInput,
   options: OpenAICompatibleOptions
 ): Promise<StudyReport> {
-  const requestBody = {
-    model: options.model,
-    temperature: 0.2,
-    ...(options.jsonMode === false ? {} : { response_format: { type: "json_object" } }),
-    messages: [
-      { role: "system", content: buildDiagnosisSystemPrompt(input) },
-      { role: "system", content: CHOICE_STRUCTURE_PROMPT },
-      { role: "user", content: buildDiagnosisUserPrompt(input) }
-    ]
-  };
+  try {
+    return await runParallelDiagnosis(input, (messages, label) => requestJson(input, options, messages, label));
+  } catch (error) {
+    console.warn("[Diagnose Parallel] pipeline failed, fallback to full report:", error);
+    return requestFullReport(input, options);
+  }
+}
 
-  const response = await fetch(`${options.baseUrl.replace(/\/$/, "")}/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${options.apiKey}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify(requestBody)
-  });
+async function requestJson(
+  input: DiagnosisInput,
+  options: OpenAICompatibleOptions,
+  messages: Array<{ role: "system" | "user"; content: string }>,
+  label: string
+) {
+  const startedAt = Date.now();
+  const data = await requestChatCompletion(input, options, messages);
+  const content = data?.choices?.[0]?.message?.content;
 
-  if (!response.ok) {
-    const detail = await response.text();
-    throw new Error(`${options.providerName} API 调用失败：${response.status} ${detail.slice(0, 240)}`);
+  if (!content) {
+    throw new Error(`${label} 没有返回可解析内容。`);
   }
 
-  const data = await response.json();
+  console.info(`[Diagnose Parallel] ${label}ResponseMs:`, Date.now() - startedAt);
+  return JSON.parse(content);
+}
+
+async function requestFullReport(input: DiagnosisInput, options: OpenAICompatibleOptions): Promise<StudyReport> {
+  const requestBodyMessages = [
+    { role: "system" as const, content: buildDiagnosisSystemPrompt(input) },
+    { role: "system" as const, content: CHOICE_STRUCTURE_PROMPT },
+    { role: "user" as const, content: buildDiagnosisUserPrompt(input) }
+  ];
+  const data = await requestChatCompletion(input, options, requestBodyMessages);
   const content = data?.choices?.[0]?.message?.content;
 
   if (!content) {
@@ -65,4 +73,31 @@ export async function callOpenAICompatibleModel(
     ...normalizedReport,
     choiceAnswer: rawReport.choiceAnswer || normalizedReport.choiceAnswer
   });
+}
+
+async function requestChatCompletion(
+  input: DiagnosisInput,
+  options: OpenAICompatibleOptions,
+  messages: Array<{ role: "system" | "user"; content: string }>
+) {
+  const response = await fetch(`${options.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${options.apiKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model: options.model,
+      temperature: 0.2,
+      ...(options.jsonMode === false ? {} : { response_format: { type: "json_object" } }),
+      messages
+    })
+  });
+
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`${options.providerName} API 调用失败：${response.status} ${detail.slice(0, 240)}`);
+  }
+
+  return response.json();
 }
