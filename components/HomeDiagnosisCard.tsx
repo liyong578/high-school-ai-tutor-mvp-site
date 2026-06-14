@@ -375,6 +375,7 @@ export default function HomeDiagnosisCard() {
         .lh-home-image-preview img {
           display: block;
           height: 100%;
+          image-orientation: from-image;
           max-height: 180px;
           object-fit: contain;
           width: 100%;
@@ -431,23 +432,21 @@ function safeSetSessionItem(key: string, value: string) {
 }
 
 async function compressImageIfNeeded(file: File) {
-  if (file.size <= 800 * 1024 || !file.type.startsWith("image/")) return file;
+  if (!file.type.startsWith("image/")) return file;
 
-  const bitmap = await createImageBitmap(file);
+  const image = await loadImageFromFile(file);
   const maxSide = 1280;
-  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const sourceWidth = Math.max(1, image.naturalWidth || image.width);
+  const sourceHeight = Math.max(1, image.naturalHeight || image.height);
+  const scale = Math.min(1, maxSide / Math.max(sourceWidth, sourceHeight));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+  canvas.height = Math.max(1, Math.round(sourceHeight * scale));
   const context = canvas.getContext("2d");
 
-  if (!context) {
-    bitmap.close();
-    return file;
-  }
+  if (!context) return file;
 
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
 
   let quality = 0.78;
   let blob = await canvasToBlob(canvas, "image/jpeg", quality);
@@ -457,9 +456,23 @@ async function compressImageIfNeeded(file: File) {
     blob = await canvasToBlob(canvas, "image/jpeg", quality);
   }
 
-  if (blob.size >= file.size) return file;
+  return new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), { type: blob.type || "image/jpeg" });
+}
 
-  return new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), { type: blob.type });
+function loadImageFromFile(file: File) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(image);
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("图片读取失败"));
+    };
+    image.src = url;
+  });
 }
 
 function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number) {
