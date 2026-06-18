@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type CSSProperties } from "react";
 import {
   defaultOrgWhiteLabelSettings,
-  normalizeOrgWhiteLabelSettings,
-  ORG_WHITE_LABEL_STORAGE_KEY,
+  getOrgBrandConfig,
   type OrgWhiteLabelSettings
 } from "@/lib/orgWhiteLabel";
 import styles from "./demo-org-report.module.css";
@@ -36,13 +35,7 @@ export default function DemoOrgReportClient({ generatedAt }: DemoOrgReportClient
   const info = studentInfo.map(([label, value]) => [label, label === "生成时间" ? generatedAt : value]);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(ORG_WHITE_LABEL_STORAGE_KEY);
-      if (!stored) return;
-      setOrgSettings(normalizeOrgWhiteLabelSettings(JSON.parse(stored) as Partial<OrgWhiteLabelSettings>));
-    } catch {
-      setOrgSettings(defaultOrgWhiteLabelSettings);
-    }
+    setOrgSettings(getOrgBrandConfig());
   }, []);
 
   function handlePrint() {
