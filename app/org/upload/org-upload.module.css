@@ -1,0 +1,181 @@
+.pageShell {
+  background: #eef5ff;
+  color: #102033;
+  min-height: 100vh;
+  padding: 32px 16px;
+}
+
+.uploadCard {
+  background: #ffffff;
+  border: 1px solid #dbe7f5;
+  border-radius: 10px;
+  box-shadow: 0 24px 70px rgba(37, 99, 235, 0.12);
+  margin: 0 auto;
+  max-width: 920px;
+  padding: 28px;
+}
+
+.headerRow {
+  align-items: center;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  margin-bottom: 22px;
+  padding-bottom: 18px;
+}
+
+.headerRow p {
+  color: #2563eb;
+  font-size: 14px;
+  font-weight: 900;
+  margin: 0 0 6px;
+}
+
+.headerRow h1 {
+  color: #08245c;
+  font-size: 28px;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.headerLinks {
+  display: flex;
+  gap: 10px;
+}
+
+.headerLinks a {
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  color: #1e3a8a;
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 900;
+  min-height: 38px;
+  padding: 0 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.formGrid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.formGrid label {
+  display: grid;
+  gap: 8px;
+}
+
+.formGrid span {
+  color: #334155;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.formGrid select,
+.fileField input {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  color: #0f172a;
+  font: inherit;
+  min-height: 44px;
+  padding: 0 12px;
+  width: 100%;
+}
+
+.fileField,
+.studentPreview,
+.actions {
+  grid-column: 1 / -1;
+}
+
+.fileField {
+  background: #f8fbff;
+  border: 1px dashed #bfdbfe;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.fileField input {
+  padding: 10px 12px;
+}
+
+.fileField small {
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.studentPreview {
+  background: #f8fbff;
+  border: 1px solid #e4eefb;
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.studentPreview strong {
+  color: #0f172a;
+  display: block;
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+
+.studentPreview p {
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.actions button {
+  background: #2563eb;
+  border: 0;
+  border-radius: 7px;
+  color: #ffffff;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 900;
+  min-height: 42px;
+  padding: 0 20px;
+}
+
+.actions span {
+  color: #047857;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+@media (max-width: 760px) {
+  .pageShell {
+    padding: 16px 10px;
+  }
+
+  .uploadCard {
+    padding: 20px;
+  }
+
+  .headerRow {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .headerLinks {
+    flex-wrap: wrap;
+  }
+
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+}
