@@ -1,0 +1,293 @@
+.pageShell {
+  background: #eef5ff;
+  color: #102033;
+  min-height: 100vh;
+  padding: 28px 16px 48px;
+}
+
+.actions {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin: 0 auto 16px;
+  max-width: 880px;
+}
+
+.actions button {
+  background: #2563eb;
+  border: 0;
+  border-radius: 7px;
+  color: #ffffff;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 800;
+  min-height: 40px;
+  padding: 0 18px;
+}
+
+.actions button + button {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #1e3a8a;
+}
+
+.actions span {
+  color: #047857;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.reportPaper {
+  background: #ffffff;
+  border: 1px solid #dbe7f5;
+  border-radius: 10px;
+  box-shadow: 0 24px 70px rgba(37, 99, 235, 0.13);
+  margin: 0 auto;
+  max-width: 880px;
+  padding: 34px;
+}
+
+.orgHeader {
+  align-items: center;
+  border-bottom: 2px solid #dbe7f5;
+  display: flex;
+  gap: 18px;
+  padding-bottom: 22px;
+}
+
+.logoBox {
+  align-items: center;
+  background: #eaf3ff;
+  border: 2px solid #bfd7ff;
+  border-radius: 8px;
+  color: #2563eb;
+  display: flex;
+  flex: 0 0 86px;
+  font-size: 18px;
+  font-weight: 900;
+  height: 86px;
+  justify-content: center;
+}
+
+.orgInfo {
+  min-width: 0;
+}
+
+.orgName {
+  color: #2563eb;
+  font-size: 18px;
+  font-weight: 900;
+  margin: 0 0 6px;
+}
+
+.orgInfo h1 {
+  color: #08245c;
+  font-size: 30px;
+  line-height: 1.2;
+  margin: 0 0 8px;
+}
+
+.orgInfo p:last-child {
+  color: #475569;
+  font-size: 15px;
+  margin: 0;
+}
+
+.infoGrid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 22px 0;
+}
+
+.infoGrid div {
+  background: #f8fbff;
+  border: 1px solid #e4eefb;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.infoGrid span {
+  color: #64748b;
+  display: block;
+  font-size: 12px;
+  font-weight: 800;
+  margin-bottom: 5px;
+}
+
+.infoGrid strong {
+  color: #0f172a;
+  display: block;
+  font-size: 15px;
+}
+
+.section {
+  border: 1px solid #dbe7f5;
+  border-radius: 8px;
+  margin-bottom: 14px;
+  padding: 18px;
+}
+
+.summarySection {
+  background: linear-gradient(135deg, #eef8ff 0%, #f8fbff 100%);
+  border-color: #bfdbfe;
+}
+
+.nextSection {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+
+.sectionTitle {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.sectionTitle span {
+  align-items: center;
+  background: #2563eb;
+  border-radius: 8px;
+  color: #ffffff;
+  display: flex;
+  flex: 0 0 34px;
+  font-size: 13px;
+  font-weight: 900;
+  height: 34px;
+  justify-content: center;
+}
+
+.sectionTitle h2 {
+  color: #0f172a;
+  font-size: 20px;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.section p,
+.questionBox,
+.cleanList,
+.stepList {
+  color: #334155;
+  font-size: 15px;
+  line-height: 1.78;
+  margin: 0;
+}
+
+.questionBox {
+  background: #f8fafc;
+  border-left: 4px solid #60a5fa;
+  border-radius: 7px;
+  padding: 12px 14px;
+}
+
+.twoColumn {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+}
+
+.twoColumn .section {
+  margin-bottom: 0;
+}
+
+.tagRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.tagRow em {
+  background: #eaf3ff;
+  border-radius: 999px;
+  color: #2563eb;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 900;
+  padding: 6px 10px;
+}
+
+.cleanList,
+.stepList {
+  padding-left: 20px;
+}
+
+.cleanList li,
+.stepList li {
+  margin-bottom: 6px;
+}
+
+@media (max-width: 720px) {
+  .pageShell {
+    padding: 16px 10px 32px;
+  }
+
+  .actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .reportPaper {
+    padding: 20px;
+  }
+
+  .orgHeader {
+    align-items: flex-start;
+  }
+
+  .logoBox {
+    flex-basis: 64px;
+    font-size: 14px;
+    height: 64px;
+  }
+
+  .orgInfo h1 {
+    font-size: 24px;
+  }
+
+  .infoGrid,
+  .twoColumn {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  @page {
+    margin: 14mm;
+    size: A4;
+  }
+
+  .pageShell {
+    background: #ffffff;
+    padding: 0;
+  }
+
+  .actions {
+    display: none !important;
+  }
+
+  .reportPaper {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    max-width: none;
+    padding: 0;
+  }
+
+  .section,
+  .orgHeader,
+  .infoGrid {
+    break-inside: avoid;
+  }
+
+  .infoGrid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .twoColumn {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  }
+}
