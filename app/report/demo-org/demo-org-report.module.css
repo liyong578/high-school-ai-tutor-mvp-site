@@ -1,4 +1,5 @@
 .pageShell {
+  --org-brand-color: #2563eb;
   background: #eef5ff;
   color: #102033;
   min-height: 100vh;
@@ -14,22 +15,27 @@
   max-width: 880px;
 }
 
-.actions button {
-  background: #2563eb;
+.actions button,
+.actions a {
+  align-items: center;
+  background: var(--org-brand-color);
   border: 0;
   border-radius: 7px;
   color: #ffffff;
   cursor: pointer;
+  display: inline-flex;
   font-size: 15px;
   font-weight: 800;
   min-height: 40px;
   padding: 0 18px;
+  text-decoration: none;
 }
 
-.actions button + button {
+.actions button + button,
+.actions a {
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  color: #1e3a8a;
+  color: var(--org-brand-color);
 }
 
 .actions span {
@@ -61,13 +67,21 @@
   background: #eaf3ff;
   border: 2px solid #bfd7ff;
   border-radius: 8px;
-  color: #2563eb;
+  color: var(--org-brand-color);
   display: flex;
   flex: 0 0 86px;
   font-size: 18px;
   font-weight: 900;
   height: 86px;
   justify-content: center;
+  overflow: hidden;
+}
+
+.logoBox img {
+  display: block;
+  height: 100%;
+  object-fit: contain;
+  width: 100%;
 }
 
 .orgInfo {
@@ -75,7 +89,7 @@
 }
 
 .orgName {
-  color: #2563eb;
+  color: var(--org-brand-color);
   font-size: 18px;
   font-weight: 900;
   margin: 0 0 6px;
@@ -148,7 +162,7 @@
 
 .sectionTitle span {
   align-items: center;
-  background: #2563eb;
+  background: var(--org-brand-color);
   border-radius: 8px;
   color: #ffffff;
   display: flex;
@@ -203,7 +217,7 @@
 .tagRow em {
   background: #eaf3ff;
   border-radius: 999px;
-  color: #2563eb;
+  color: var(--org-brand-color);
   font-size: 13px;
   font-style: normal;
   font-weight: 900;
@@ -218,6 +232,26 @@
 .cleanList li,
 .stepList li {
   margin-bottom: 6px;
+}
+
+.reportFooter {
+  border-top: 1px solid #e2e8f0;
+  color: #475569;
+  margin-top: 20px;
+  padding-top: 14px;
+}
+
+.reportFooter strong {
+  color: var(--org-brand-color);
+  display: block;
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+
+.reportFooter p {
+  font-size: 14px;
+  line-height: 1.7;
+  margin: 0;
 }
 
 @media (max-width: 720px) {
