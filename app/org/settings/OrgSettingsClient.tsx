@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import {
+  clearOrgBrandConfig,
   defaultOrgWhiteLabelSettings,
-  normalizeOrgWhiteLabelSettings,
-  ORG_WHITE_LABEL_STORAGE_KEY,
+  getOrgBrandConfig,
+  saveOrgBrandConfig,
   type OrgWhiteLabelSettings
 } from "@/lib/orgWhiteLabel";
 import styles from "./org-settings.module.css";
@@ -15,13 +16,7 @@ export default function OrgSettingsClient() {
   const [status, setStatus] = useState("");
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(ORG_WHITE_LABEL_STORAGE_KEY);
-      if (!stored) return;
-      setSettings(normalizeOrgWhiteLabelSettings(JSON.parse(stored) as Partial<OrgWhiteLabelSettings>));
-    } catch {
-      setSettings(defaultOrgWhiteLabelSettings);
-    }
+    setSettings(getOrgBrandConfig());
   }, []);
 
   function updateField<K extends keyof OrgWhiteLabelSettings>(key: K, value: OrgWhiteLabelSettings[K]) {
@@ -31,15 +26,13 @@ export default function OrgSettingsClient() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const normalized = normalizeOrgWhiteLabelSettings(settings);
-    localStorage.setItem(ORG_WHITE_LABEL_STORAGE_KEY, JSON.stringify(normalized));
+    const normalized = saveOrgBrandConfig(settings);
     setSettings(normalized);
     setStatus("机构报告信息已保存");
   }
 
   function handleReset() {
-    localStorage.removeItem(ORG_WHITE_LABEL_STORAGE_KEY);
-    setSettings(defaultOrgWhiteLabelSettings);
+    setSettings(clearOrgBrandConfig());
     setStatus("已恢复默认样例信息");
   }
 
