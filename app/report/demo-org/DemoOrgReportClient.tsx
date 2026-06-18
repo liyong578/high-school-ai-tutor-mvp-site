@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { getOrgReportById, type OrgReport } from "@/lib/orgReports";
 import {
@@ -36,16 +35,15 @@ const trainingItems = [
 ];
 
 export default function DemoOrgReportClient({ generatedAt }: DemoOrgReportClientProps) {
-  const searchParams = useSearchParams();
-  const reportId = searchParams.get("reportId");
   const [copyStatus, setCopyStatus] = useState("");
   const [orgSettings, setOrgSettings] = useState<OrgWhiteLabelSettings>(defaultOrgWhiteLabelSettings);
   const [report, setReport] = useState<OrgReport>(fallbackReport);
 
   useEffect(() => {
+    const reportId = new URLSearchParams(window.location.search).get("reportId");
     setOrgSettings(getOrgBrandConfig());
-    setReport(getOrgReportById(reportId) ?? fallbackReport);
-  }, [reportId]);
+    setReport(getOrgReportById(reportId) ?? { ...fallbackReport, createdAt: generatedAt });
+  }, [generatedAt]);
 
   const info = useMemo(
     () => [
