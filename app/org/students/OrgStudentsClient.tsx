@@ -5,8 +5,8 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   createOrgStudent,
   defaultOrgStudents,
-  normalizeOrgStudents,
-  ORG_STUDENTS_STORAGE_KEY,
+  getOrgStudents,
+  saveOrgStudents,
   type OrgStudent,
   type OrgStudentInput
 } from "@/lib/orgStudents";
@@ -26,13 +26,7 @@ export default function OrgStudentsClient() {
   const [status, setStatus] = useState("");
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(ORG_STUDENTS_STORAGE_KEY);
-      if (!stored) return;
-      setStudents(normalizeOrgStudents(JSON.parse(stored)));
-    } catch {
-      setStudents(defaultOrgStudents);
-    }
+    setStudents(getOrgStudents());
   }, []);
 
   const summary = useMemo(() => {
@@ -48,7 +42,7 @@ export default function OrgStudentsClient() {
 
   function saveStudents(nextStudents: OrgStudent[]) {
     setStudents(nextStudents);
-    localStorage.setItem(ORG_STUDENTS_STORAGE_KEY, JSON.stringify(nextStudents));
+    saveOrgStudents(nextStudents);
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -79,6 +73,8 @@ export default function OrgStudentsClient() {
             <h1>学生列表</h1>
           </div>
           <div className={styles.headerLinks}>
+            <Link href="/org/upload">上传错题</Link>
+            <Link href="/org/reports">报告列表</Link>
             <Link href="/org/settings">机构设置</Link>
             <Link href="/report/demo-org">样例报告</Link>
           </div>
