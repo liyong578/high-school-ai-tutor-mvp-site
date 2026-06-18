@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import {
   defaultOrgWhiteLabelSettings,
   normalizeOrgWhiteLabelSettings,
@@ -59,7 +59,7 @@ export default function DemoOrgReportClient({ generatedAt }: DemoOrgReportClient
   }
 
   return (
-    <main className={styles.pageShell} style={{ "--org-brand-color": orgSettings.brandColor } as React.CSSProperties}>
+    <main className={styles.pageShell} style={{ "--org-brand-color": orgSettings.brandColor } as CSSProperties}>
       <div className={styles.actions}>
         <Link href="/org/settings">机构设置</Link>
         <button onClick={handlePrint} type="button">打印报告</button>
