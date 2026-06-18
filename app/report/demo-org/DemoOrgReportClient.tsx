@@ -1,6 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import {
+  defaultOrgWhiteLabelSettings,
+  normalizeOrgWhiteLabelSettings,
+  ORG_WHITE_LABEL_STORAGE_KEY,
+  type OrgWhiteLabelSettings
+} from "@/lib/orgWhiteLabel";
 import styles from "./demo-org-report.module.css";
 
 type DemoOrgReportClientProps = {
@@ -25,7 +32,18 @@ const trainingItems = [
 
 export default function DemoOrgReportClient({ generatedAt }: DemoOrgReportClientProps) {
   const [copyStatus, setCopyStatus] = useState("");
+  const [orgSettings, setOrgSettings] = useState<OrgWhiteLabelSettings>(defaultOrgWhiteLabelSettings);
   const info = studentInfo.map(([label, value]) => [label, label === "生成时间" ? generatedAt : value]);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(ORG_WHITE_LABEL_STORAGE_KEY);
+      if (!stored) return;
+      setOrgSettings(normalizeOrgWhiteLabelSettings(JSON.parse(stored) as Partial<OrgWhiteLabelSettings>));
+    } catch {
+      setOrgSettings(defaultOrgWhiteLabelSettings);
+    }
+  }, []);
 
   function handlePrint() {
     window.print();
@@ -41,8 +59,9 @@ export default function DemoOrgReportClient({ generatedAt }: DemoOrgReportClient
   }
 
   return (
-    <main className={styles.pageShell}>
+    <main className={styles.pageShell} style={{ "--org-brand-color": orgSettings.brandColor } as React.CSSProperties}>
       <div className={styles.actions}>
+        <Link href="/org/settings">机构设置</Link>
         <button onClick={handlePrint} type="button">打印报告</button>
         <button onClick={handleCopyLink} type="button">复制分享链接</button>
         {copyStatus ? <span>{copyStatus}</span> : null}
@@ -50,11 +69,13 @@ export default function DemoOrgReportClient({ generatedAt }: DemoOrgReportClient
 
       <article className={styles.reportPaper}>
         <header className={styles.orgHeader}>
-          <div className={styles.logoBox}>LOGO</div>
+          <div className={styles.logoBox}>
+            {orgSettings.institutionLogoUrl ? <img alt={`${orgSettings.institutionName} Logo`} src={orgSettings.institutionLogoUrl} /> : "LOGO"}
+          </div>
           <div className={styles.orgInfo}>
-            <p className={styles.orgName}>XX教育</p>
+            <p className={styles.orgName}>{orgSettings.institutionName}</p>
             <h1>高中物理错因诊断报告</h1>
-            <p>老师：李老师　联系电话：13800000000</p>
+            <p>老师：{orgSettings.teacherName}　联系电话：{orgSettings.contactPhone}</p>
           </div>
         </header>
 
@@ -139,6 +160,11 @@ export default function DemoOrgReportClient({ generatedAt }: DemoOrgReportClient
             本周建议完成“共点力平衡 + 电场力”小专题训练。每道题先写研究对象、受力清单和平衡方向，再列式计算。若连续 3 道同类题能独立完成，可进入更复杂的图形综合题训练。
           </p>
         </section>
+
+        <footer className={styles.reportFooter}>
+          <strong>{orgSettings.institutionName}</strong>
+          <p>{orgSettings.reportFooterText}</p>
+        </footer>
       </article>
     </main>
   );
