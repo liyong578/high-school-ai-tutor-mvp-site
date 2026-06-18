@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { getOrgReportById, type OrgReport } from "@/lib/orgReports";
 import {
   defaultOrgWhiteLabelSettings,
   getOrgBrandConfig,
@@ -13,13 +15,17 @@ type DemoOrgReportClientProps = {
   generatedAt: string;
 };
 
-const studentInfo = [
-  ["学生姓名", "张同学"],
-  ["年级", "高二"],
-  ["班级", "物理A班"],
-  ["学科", "物理"],
-  ["生成时间", ""]
-];
+const fallbackReport: OrgReport = {
+  id: "demo-report-zhang",
+  studentId: "demo-zhang",
+  studentName: "张同学",
+  grade: "高二",
+  subject: "物理",
+  className: "物理A班",
+  imageFileName: "样例错题图片.jpg",
+  createdAt: "2026-06-18",
+  status: "completed"
+};
 
 const mistakeTags = ["受力分析问题", "条件提取问题", "模型建立问题"];
 const knowledgePoints = ["共点力平衡", "库仑力方向", "三角函数关系", "相互作用力"];
@@ -30,13 +36,27 @@ const trainingItems = [
 ];
 
 export default function DemoOrgReportClient({ generatedAt }: DemoOrgReportClientProps) {
+  const searchParams = useSearchParams();
+  const reportId = searchParams.get("reportId");
   const [copyStatus, setCopyStatus] = useState("");
   const [orgSettings, setOrgSettings] = useState<OrgWhiteLabelSettings>(defaultOrgWhiteLabelSettings);
-  const info = studentInfo.map(([label, value]) => [label, label === "生成时间" ? generatedAt : value]);
+  const [report, setReport] = useState<OrgReport>(fallbackReport);
 
   useEffect(() => {
     setOrgSettings(getOrgBrandConfig());
-  }, []);
+    setReport(getOrgReportById(reportId) ?? fallbackReport);
+  }, [reportId]);
+
+  const info = useMemo(
+    () => [
+      ["学生姓名", report.studentName],
+      ["年级", report.grade],
+      ["班级", report.className],
+      ["学科", report.subject],
+      ["生成时间", report.createdAt || generatedAt]
+    ],
+    [generatedAt, report]
+  );
 
   function handlePrint() {
     window.print();
@@ -55,6 +75,8 @@ export default function DemoOrgReportClient({ generatedAt }: DemoOrgReportClient
     <main className={styles.pageShell} style={{ "--org-brand-color": orgSettings.brandColor } as CSSProperties}>
       <div className={styles.actions}>
         <Link href="/org/settings">机构设置</Link>
+        <Link href="/org/upload">上传错题</Link>
+        <Link href="/org/reports">报告列表</Link>
         <button onClick={handlePrint} type="button">打印报告</button>
         <button onClick={handleCopyLink} type="button">复制分享链接</button>
         {copyStatus ? <span>{copyStatus}</span> : null}
@@ -67,7 +89,7 @@ export default function DemoOrgReportClient({ generatedAt }: DemoOrgReportClient
           </div>
           <div className={styles.orgInfo}>
             <p className={styles.orgName}>{orgSettings.institutionName}</p>
-            <h1>高中物理错因诊断报告</h1>
+            <h1>高中{report.subject}错因诊断报告</h1>
             <p>老师：{orgSettings.teacherName}　联系电话：{orgSettings.contactPhone}</p>
           </div>
         </header>
@@ -87,7 +109,7 @@ export default function DemoOrgReportClient({ generatedAt }: DemoOrgReportClient
             <h2>家长摘要</h2>
           </div>
           <p>
-            张同学本题主要卡在受力方向判断和条件提取上，能够看懂题意，但在把角度关系转化为力学比例时不够稳定。
+            {report.studentName}本题主要卡在受力方向判断和条件提取上，能够看懂题意，但在把角度关系转化为力学比例时不够稳定。
             建议先补共点力平衡的基础模型，再通过同类题训练形成稳定解题步骤。
           </p>
         </section>
