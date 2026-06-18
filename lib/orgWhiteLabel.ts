@@ -18,6 +18,33 @@ export const defaultOrgWhiteLabelSettings: OrgWhiteLabelSettings = {
   reportFooterText: "本报告由任课老师结合学生错题情况生成，建议家长配合同类训练持续观察。"
 };
 
+export function getOrgBrandConfig(): OrgWhiteLabelSettings {
+  if (typeof window === "undefined") return defaultOrgWhiteLabelSettings;
+
+  try {
+    const stored = window.localStorage.getItem(ORG_WHITE_LABEL_STORAGE_KEY);
+    if (!stored) return defaultOrgWhiteLabelSettings;
+    return normalizeOrgWhiteLabelSettings(JSON.parse(stored) as Partial<OrgWhiteLabelSettings>);
+  } catch {
+    return defaultOrgWhiteLabelSettings;
+  }
+}
+
+export function saveOrgBrandConfig(value: Partial<OrgWhiteLabelSettings>): OrgWhiteLabelSettings {
+  const normalized = normalizeOrgWhiteLabelSettings(value);
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(ORG_WHITE_LABEL_STORAGE_KEY, JSON.stringify(normalized));
+  }
+  return normalized;
+}
+
+export function clearOrgBrandConfig() {
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem(ORG_WHITE_LABEL_STORAGE_KEY);
+  }
+  return defaultOrgWhiteLabelSettings;
+}
+
 export function normalizeOrgWhiteLabelSettings(value: Partial<OrgWhiteLabelSettings> | null | undefined): OrgWhiteLabelSettings {
   return {
     institutionName: normalizeText(value?.institutionName, defaultOrgWhiteLabelSettings.institutionName),
