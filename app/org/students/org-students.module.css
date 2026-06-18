@@ -181,14 +181,14 @@
   overflow-x: auto;
 }
 
-table {
+.tableWrap table {
   border-collapse: collapse;
   min-width: 760px;
   width: 100%;
 }
 
-th,
-td {
+.tableWrap th,
+.tableWrap td {
   border-bottom: 1px solid #e2e8f0;
   color: #334155;
   font-size: 14px;
@@ -197,13 +197,13 @@ td {
   white-space: nowrap;
 }
 
-th {
+.tableWrap th {
   color: #64748b;
   font-size: 12px;
   font-weight: 900;
 }
 
-td strong {
+.tableWrap td strong {
   color: #0f172a;
 }
 
