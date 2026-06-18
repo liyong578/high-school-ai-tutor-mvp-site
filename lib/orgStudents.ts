@@ -24,6 +24,23 @@ export const defaultOrgStudents: OrgStudent[] = [
   }
 ];
 
+export function getOrgStudents(): OrgStudent[] {
+  if (typeof window === "undefined") return defaultOrgStudents;
+
+  try {
+    const stored = localStorage.getItem(ORG_STUDENTS_STORAGE_KEY);
+    if (!stored) return defaultOrgStudents;
+    return normalizeOrgStudents(JSON.parse(stored));
+  } catch {
+    return defaultOrgStudents;
+  }
+}
+
+export function saveOrgStudents(students: OrgStudent[]) {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(ORG_STUDENTS_STORAGE_KEY, JSON.stringify(normalizeOrgStudents(students)));
+}
+
 export function normalizeOrgStudents(value: unknown): OrgStudent[] {
   if (!Array.isArray(value)) return defaultOrgStudents;
 
