@@ -1,26 +1,30 @@
 import { NextResponse } from "next/server";
 import { getAuthSessionFromRequest } from "@/lib/auth/session";
 import { recognizeQuestionImage } from "@/lib/model/providers/imageToText";
+import { understandDiagramImageWithQwenVl } from "@/lib/model/providers/qwenVl";
 
 export const runtime = "nodejs";
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const SUPPORTED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const OCR_FAILURE_MESSAGE = "图片识别失败，请重新上传清晰图片，或手动输入题目文字。";
+const DIAGRAM_FALLBACK_TEXT = "图形信息较复杂，建议结合原图查看。";
 const DIAGRAM_SYSTEM_PROMPT = `你是一个高中物理和化学图形题识别助手。
 你的任务不是解题，而是补充识别图片中的图形、坐标图、曲线图、电路图、实验装置图、几何图或选项图。
 请保留题干文字，重点描述图形信息。
 如果是 A/B/C/D 图像选项，请逐项描述坐标轴含义、曲线趋势、起点终点、平台段、上升下降关系。
 不要直接给答案。
 不要进行解题。
-不要生成诊断报告。`;
+不要生成诊断报告。
+如果图形细节看不清或不确定，必须明确输出：“图形信息较复杂，建议结合原图查看。”`;
 const DIAGRAM_USER_PROMPT = `请补充识别这张高中物理/化学题图片中的图形信息。
 要求：
 1. 保留题干文字。
 2. 描述图形选项，不要求重新画图。
 3. 对 A/B/C/D 图像选项逐项描述趋势。
-4. 对坐标轴含义、曲线变化趋势、实验装置或电路结构进行文字描述。
+4. 对坐标轴含义、曲线变化趋势、实验装置、电路结构、受力方向、角度、连接关系或反应流程进行文字描述。
 5. 不要直接解题，不要给答案，不要生成诊断报告。
+6. 不确定时不要编造，直接写“图形信息较复杂，建议结合原图查看。”
 
 请按格式输出：
 题目：
@@ -80,8 +84,8 @@ export async function POST(request: Request) {
     console.info(`[OCR] tencentConfigured=${tencentConfigured ? "true" : "false"}`);
     console.info("[OCR] TENCENT_OCR_REGION:", process.env.TENCENT_OCR_REGION || "ap-guangzhou");
     console.info("[OCR] OCR_FALLBACK_PROVIDER:", process.env.OCR_FALLBACK_PROVIDER || "not configured");
-    console.info("[OCR] BESTOPENAPI_VISION_MODEL:", process.env.BESTOPENAPI_VISION_MODEL || "not configured");
-    console.info("[OCR] DIAGRAM_VISION_MODEL:", process.env.DIAGRAM_VISION_MODEL || "not configured");
+    console.info("[OCR] QWEN_VL_MODEL:", process.env.QWEN_VL_MODEL || "qwen3-vl-flash");
+    console.info("[OCR] QWEN_VL_FALLBACK_MODEL:", process.env.QWEN_VL_FALLBACK_MODEL || "qwen3-vl-plus");
     console.info("[OCR] authorized phone:", maskPhone(session.phone));
 
     if (!SUPPORTED_IMAGE_TYPES.has(file.type)) {
@@ -162,7 +166,7 @@ export async function POST(request: Request) {
       success: true,
       extractedText: result.extractedText,
       enhancedText,
-      diagramDescription,
+      diagramDescription: diagramDescription || (enhanceTriggered ? DIAGRAM_FALLBACK_TEXT : ""),
       hasDiagramSuspected,
       userMessage: enhanceTriggered ? "图形内容已补充，请检查是否完整。" : undefined,
       subjectGuess: result.subjectGuess || "unknown",
@@ -193,113 +197,34 @@ export async function POST(request: Request) {
 }
 
 async function enhanceDiagramImage(imageDataUrl: string, startedAt: number): Promise<OcrLikeResult> {
-  const apiKey = process.env.BESTOPENAPI_API_KEY;
-  const baseUrl = process.env.BESTOPENAPI_BASE_URL;
-  const model = process.env.BESTOPENAPI_VISION_MODEL || process.env.DIAGRAM_VISION_MODEL;
-  const bestStartedAt = Date.now();
+  const qwenResult = await understandDiagramImageWithQwenVl({
+    imageDataUrl,
+    systemPrompt: DIAGRAM_SYSTEM_PROMPT,
+    userPrompt: DIAGRAM_USER_PROMPT,
+    startedAt
+  });
+  const extractedText = normalizeEnhanceText(qwenResult.text) || buildDiagramFallbackText();
 
-  console.info("[OCR Diagram] model:", model || "not configured");
+  console.info("[OCR Diagram] provider: qwen-vl");
+  console.info("[OCR Diagram] model:", qwenResult.model || "not configured");
+  console.info("[OCR Diagram] fallbackUsed:", qwenResult.fallbackUsed ? "true" : "false");
+  console.info("[OCR Diagram] fallbackReason:", qwenResult.fallbackReason || "none");
+  console.info("[OCR Diagram] duration ms:", qwenResult.qwenVlDurationMs);
 
-  if (!apiKey || !baseUrl || !model) {
-    return {
-      success: false,
-      extractedText: "",
-      subjectGuess: "unknown",
-      provider: "bestopenapi",
-      activeProvider: "bestopenapi",
-      model,
-      message: OCR_FAILURE_MESSAGE,
-      errorType: "missing_env",
-      fallbackUsed: false,
-      fallbackReason: "diagram_model_missing_env",
-      durationMs: Date.now() - startedAt,
-      bestopenapiDurationMs: Date.now() - bestStartedAt,
-      quality: "poor",
-      isGoodEnough: false
-    };
-  }
-
-  try {
-    const response = await fetch(buildBestOpenApiUrl(baseUrl), {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: DIAGRAM_SYSTEM_PROMPT },
-          {
-            role: "user",
-            content: [
-              { type: "text", text: DIAGRAM_USER_PROMPT },
-              { type: "image_url", image_url: { url: imageDataUrl } }
-            ]
-          }
-        ]
-      })
-    });
-    const responseText = await response.text();
-    const bestopenapiDurationMs = Date.now() - bestStartedAt;
-    console.info("[OCR Diagram] upstream status:", response.status);
-    console.info("[OCR Diagram] duration ms:", bestopenapiDurationMs);
-    console.info("[OCR Diagram] upstream response text:", sanitizeLogText(responseText).slice(0, 1000));
-
-    if (!response.ok) {
-      return {
-        success: false,
-        extractedText: "",
-        subjectGuess: "unknown",
-        provider: "bestopenapi",
-        activeProvider: "bestopenapi",
-        model,
-        message: OCR_FAILURE_MESSAGE,
-        errorType: "upstream_status_error",
-        fallbackUsed: false,
-        fallbackReason: "diagram_upstream_failed",
-        durationMs: Date.now() - startedAt,
-        bestopenapiDurationMs,
-        quality: "poor",
-        isGoodEnough: false
-      };
-    }
-
-    const extractedText = normalizeEnhanceText(extractAssistantContent(responseText));
-    return {
-      success: Boolean(extractedText),
-      extractedText,
-      subjectGuess: guessSubject(extractedText),
-      provider: "bestopenapi",
-      activeProvider: "bestopenapi",
-      model,
-      fallbackUsed: false,
-      fallbackReason: "diagram_enhance",
-      durationMs: Date.now() - startedAt,
-      bestopenapiDurationMs,
-      quality: extractedText ? "good" : "poor",
-      isGoodEnough: Boolean(extractedText)
-    };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error("[OCR Diagram] request error:", sanitizeLogText(message));
-    return {
-      success: false,
-      extractedText: "",
-      subjectGuess: "unknown",
-      provider: "bestopenapi",
-      activeProvider: "bestopenapi",
-      model,
-      message: OCR_FAILURE_MESSAGE,
-      errorType: "network_fetch_failed",
-      fallbackUsed: false,
-      fallbackReason: "diagram_network_failed",
-      durationMs: Date.now() - startedAt,
-      bestopenapiDurationMs: Date.now() - bestStartedAt,
-      quality: "poor",
-      isGoodEnough: false
-    };
-  }
+  return {
+    success: true,
+    extractedText,
+    subjectGuess: guessSubject(extractedText),
+    provider: "bestopenapi",
+    activeProvider: "bestopenapi",
+    model: qwenResult.model,
+    fallbackUsed: qwenResult.fallbackUsed,
+    fallbackReason: qwenResult.fallbackReason || (qwenResult.errorType ? "diagram_understanding_fallback" : "diagram_enhance"),
+    durationMs: Date.now() - startedAt,
+    bestopenapiDurationMs: qwenResult.qwenVlDurationMs,
+    quality: qwenResult.errorType ? "medium" : "good",
+    isGoodEnough: true
+  };
 }
 
 function shouldSuggestDiagramEnhancement(text: string) {
@@ -354,41 +279,14 @@ function normalizeEnhanceText(text: string) {
   return text.replace(/^```(?:txt|text|markdown)?/i, "").replace(/```$/i, "").trim();
 }
 
-function extractAssistantContent(responseText: string) {
-  try {
-    const data = JSON.parse(responseText) as { choices?: Array<{ message?: { content?: unknown }; text?: unknown }> };
-    const content = data.choices?.[0]?.message?.content;
-    const text = data.choices?.[0]?.text;
-    if (typeof content === "string") return content;
-    if (Array.isArray(content)) {
-      return content.map((part) => {
-        if (typeof part === "string") return part;
-        if (part && typeof part === "object" && "text" in part && typeof part.text === "string") return part.text;
-        return "";
-      }).filter(Boolean).join("\n");
-    }
-    if (typeof text === "string") return text;
-  } catch {
-    return "";
-  }
-  return "";
-}
-
-function buildBestOpenApiUrl(baseUrl: string) {
-  const normalized = baseUrl.trim().replace(/\/+$/, "");
-  if (/\/chat\/completions(?:\?.*)?$/i.test(normalized) || /\/chat\/completions\b/i.test(normalized)) return normalized;
-  if (/\/v1$/i.test(normalized)) return `${normalized}/chat/completions`;
-  return `${normalized}/v1/chat/completions`;
+function buildDiagramFallbackText() {
+  return `题目：\n见原题图片。\n\n图形信息：\n${DIAGRAM_FALLBACK_TEXT}\n\n看不清内容：\n图形信息较复杂。`;
 }
 
 function guessSubject(text: string) {
   if (/电场|磁场|受力|速度|加速度|动量|电路|牛顿|机械能|电势|洛伦兹力/.test(text)) return "physics" as const;
   if (/化学|反应|离子|电极|氧化|还原|平衡|溶液|方程式|实验现象|mol|浓度|CO2|KOH|Ca\(OH\)2/.test(text)) return "chemistry" as const;
   return "unknown" as const;
-}
-
-function sanitizeLogText(text: string) {
-  return text.replace(/sk-[A-Za-z0-9_-]+/g, "sk-***").replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer ***");
 }
 
 function maskPhone(phone: string) {
