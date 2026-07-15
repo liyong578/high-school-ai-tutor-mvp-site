@@ -12,39 +12,28 @@ type BrandHeaderProps = {
   brandAddon?: ReactNode;
 };
 
+const brandClusterStyle: CSSProperties = {
+  alignItems: "center",
+  display: "inline-flex",
+  gap: 6,
+  minWidth: 0
+};
+
+const brandAddonStyle: CSSProperties = {
+  alignItems: "center",
+  display: "inline-flex",
+  flex: "0 0 auto",
+  marginLeft: 2
+};
+
 export default function BrandHeader({ links = [], brandAddon }: BrandHeaderProps) {
   const brand = getBrandConfig();
   const shellStyle = { "--brand-color": brand.brandColor } as CSSProperties;
 
   return (
     <header className="topbar" style={shellStyle}>
-      <style jsx global>{`
-        .brand-cluster {
-          align-items: center;
-          display: inline-flex;
-          gap: 6px;
-          min-width: 0;
-        }
-
-        .brand-addon {
-          align-items: center;
-          display: inline-flex;
-          flex: 0 0 auto;
-          margin-left: 2px;
-        }
-
-        @media (max-width: 420px) {
-          .brand-cluster {
-            gap: 4px;
-          }
-
-          .brand {
-            gap: 8px;
-          }
-        }
-      `}</style>
       <div className="topbar-inner">
-        <div className="brand-cluster">
+        <div className="brand-cluster" style={brandClusterStyle}>
           <Link className="brand" href="/">
             {brand.logoUrl ? (
               <img alt={brand.appName} className="brand-logo" src={brand.logoUrl} />
@@ -53,7 +42,7 @@ export default function BrandHeader({ links = [], brandAddon }: BrandHeaderProps
             )}
             <span>{brand.appName}</span>
           </Link>
-          {brandAddon ? <div className="brand-addon">{brandAddon}</div> : null}
+          {brandAddon ? <div className="brand-addon" style={brandAddonStyle}>{brandAddon}</div> : null}
         </div>
         {links.length ? (
           <nav className="nav-links">
