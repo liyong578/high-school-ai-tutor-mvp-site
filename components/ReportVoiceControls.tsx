@@ -48,6 +48,8 @@ type StoredReport = {
   };
 };
 
+const VOICE_TOAST_MS = 1600;
+
 export default function ReportVoiceControls() {
   const pathname = usePathname();
   const [report, setReport] = useState<StoredReport | null>(null);
@@ -79,14 +81,12 @@ export default function ReportVoiceControls() {
 
   if (pathname !== "/report") return null;
 
-  function showStatus(message: string, keep = false) {
+  function showStatus(message: string) {
     if (statusTimerRef.current) {
       clearTimeout(statusTimerRef.current);
     }
     setStatus(message);
-    if (!keep) {
-      statusTimerRef.current = setTimeout(() => setStatus(""), 2200);
-    }
+    statusTimerRef.current = setTimeout(() => setStatus(""), VOICE_TOAST_MS);
   }
 
   function handleToggle() {
@@ -98,12 +98,12 @@ export default function ReportVoiceControls() {
     }
 
     if (!supportsVoice()) {
-      showStatus("当前浏览器暂不支持语音播报，请换用手机浏览器打开。", true);
+      showStatus("当前浏览器暂不支持语音播报，请换用手机浏览器打开。");
       return;
     }
 
     if (!speechText.trim()) {
-      showStatus("当前报告暂无可播报内容。", true);
+      showStatus("当前报告暂无可播报内容。");
       return;
     }
 
@@ -119,11 +119,11 @@ export default function ReportVoiceControls() {
     };
     utterance.onerror = () => {
       setActiveTarget(null);
-      showStatus("如果无法播放，请复制链接到手机浏览器中打开。", true);
+      showStatus("如果无法播放，请复制链接到手机浏览器中打开。");
     };
 
     setActiveTarget("summary");
-    showStatus("正在语音播报重点", true);
+    showStatus("正在语音播报重点");
     window.speechSynthesis.speak(utterance);
   }
 
