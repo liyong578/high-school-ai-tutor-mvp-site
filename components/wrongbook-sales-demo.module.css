@@ -1,0 +1,946 @@
+.demoPage {
+  color: #172033;
+  display: grid;
+  gap: 16px;
+  margin: 0 auto;
+  max-width: 1180px;
+  width: 100%;
+}
+
+.pageHeader,
+.sectionHeading,
+.questionTopline,
+.headerActions,
+.dialogFooter,
+.reportActions,
+.reportHeader,
+.reportFooter {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.pageHeader {
+  border-bottom: 1px solid #dce3ec;
+  gap: 20px;
+  padding: 4px 0 18px;
+}
+
+.pageHeader h2 {
+  font-size: 28px;
+  letter-spacing: 0;
+  margin: 4px 0;
+}
+
+.pageHeader p,
+.reportHeader p {
+  color: #657085;
+  margin: 0;
+}
+
+.eyebrow {
+  color: #1769aa;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.headerActions {
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.primaryButton,
+.secondaryButton,
+.reportActions a,
+.reportActions button,
+.dialogFooter a {
+  align-items: center;
+  border-radius: 7px;
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 800;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 14px;
+  text-decoration: none;
+}
+
+.primaryButton,
+.reportActions button {
+  background: #1557b0;
+  border: 1px solid #1557b0;
+  color: #fff;
+}
+
+.secondaryButton,
+.reportActions a,
+.dialogFooter a {
+  background: #fff;
+  border: 1px solid #ccd5e2;
+  color: #26364d;
+}
+
+.studentSwitch {
+  border-bottom: 1px solid #dce3ec;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.studentSwitch button {
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: #657085;
+  cursor: pointer;
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  min-height: 48px;
+  padding: 12px;
+}
+
+.studentSwitch button strong {
+  color: #29384e;
+}
+
+.studentSwitch .studentActive {
+  border-bottom-color: #1557b0;
+  color: #1557b0;
+}
+
+.studentSwitch .studentActive strong {
+  color: #1557b0;
+}
+
+.metricGrid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.metric {
+  background: #fff;
+  border: 1px solid #dce3ec;
+  border-left: 4px solid #1557b0;
+  border-radius: 7px;
+  padding: 14px 16px;
+}
+
+.metric span {
+  color: #657085;
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.metric strong {
+  font-size: 28px;
+  line-height: 1.25;
+}
+
+.metric small {
+  color: #8490a2;
+  margin-left: 3px;
+}
+
+.metric.amber { border-left-color: #d48b13; }
+.metric.red { border-left-color: #cf4d55; }
+.metric.green { border-left-color: #249066; }
+
+.todaySection,
+.listSection {
+  background: #fff;
+  border: 1px solid #dce3ec;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.sectionHeading {
+  border-bottom: 1px solid #e7ebf1;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+}
+
+.sectionHeading > div,
+.reportSectionTitle {
+  align-items: center;
+  display: flex;
+  gap: 9px;
+}
+
+.sectionHeading h3 {
+  font-size: 18px;
+  letter-spacing: 0;
+  margin: 0;
+}
+
+.sectionHeading > span {
+  color: #657085;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sectionIndex,
+.reportSectionTitle > span {
+  align-items: center;
+  background: #eaf3fb;
+  border-radius: 5px;
+  color: #1769aa;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 900;
+  height: 26px;
+  justify-content: center;
+  width: 30px;
+}
+
+.priorityList {
+  display: grid;
+  gap: 7px;
+}
+
+.priorityRow {
+  align-items: center;
+  background: #f8fafc;
+  border: 1px solid #e3e8ef;
+  border-radius: 7px;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 28px 38px minmax(0, 1fr) auto;
+  padding: 9px 12px;
+  text-align: left;
+}
+
+.priorityRow:hover {
+  border-color: #9bbddd;
+  background: #f3f8fc;
+}
+
+.priorityNumber {
+  color: #1557b0;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.priorityCopy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.priorityCopy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.priorityCopy small {
+  color: #657085;
+}
+
+.dueLabel {
+  background: #fff3dc;
+  border-radius: 5px;
+  color: #9a5d00;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 5px 7px;
+}
+
+.filterBar {
+  align-items: end;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(230px, 1fr) 160px 200px;
+  margin-bottom: 12px;
+}
+
+.subjectTabs {
+  background: #eef2f6;
+  border-radius: 7px;
+  display: grid;
+  gap: 3px;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 3px;
+}
+
+.subjectTabs button {
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  color: #59667a;
+  cursor: pointer;
+  min-height: 34px;
+}
+
+.subjectTabs .filterActive {
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(25, 39, 61, 0.12);
+  color: #1557b0;
+  font-weight: 800;
+}
+
+.filterBar label,
+.reportActions label {
+  display: grid;
+  gap: 4px;
+}
+
+.filterBar label span,
+.reportActions label span {
+  color: #657085;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.filterBar select,
+.reportActions select {
+  background: #fff;
+  border: 1px solid #ccd5e2;
+  border-radius: 6px;
+  color: #26364d;
+  min-height: 36px;
+  padding: 0 9px;
+  width: 100%;
+}
+
+.questionList {
+  display: grid;
+}
+
+.questionRow {
+  align-items: center;
+  border-bottom: 1px solid #e7ebf1;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: 64px minmax(0, 1fr) 250px;
+  min-width: 0;
+  padding: 14px 0;
+}
+
+.questionRow:last-child {
+  border-bottom: 0;
+}
+
+.questionVisual {
+  align-items: center;
+  aspect-ratio: 1;
+  background: #e9f2fa;
+  border: 1px solid #c7d8e8;
+  border-radius: 7px;
+  color: #1769aa;
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: 22px;
+  font-weight: 900;
+  justify-content: center;
+  width: 64px;
+}
+
+.visualCompact {
+  font-size: 15px;
+  width: 38px;
+}
+
+.circuit { background: #edf6f1; border-color: #c5ddcf; color: #267453; }
+.curve { background: #fff4df; border-color: #ead2a7; color: #9a610d; }
+.apparatus { background: #f2eef9; border-color: #d7cae9; color: #71539a; }
+.reaction { background: #fff0f0; border-color: #e7c7c9; color: #a5454c; }
+.particle { background: #edf0f7; border-color: #cbd3e3; color: #4e648c; }
+
+.questionMain {
+  min-width: 0;
+}
+
+.questionTopline > div {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.questionTopline small {
+  color: #8490a2;
+}
+
+.physics,
+.chemistry {
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 3px 6px;
+}
+
+.physics { background: #eaf3fb; color: #1769aa; }
+.chemistry { background: #e9f5ef; color: #247653; }
+
+.questionMain h4 {
+  font-size: 16px;
+  letter-spacing: 0;
+  margin: 7px 0 5px;
+}
+
+.questionMain > p {
+  color: #59667a;
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.metaLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 9px;
+}
+
+.metaLine strong,
+.metaLine span {
+  background: #f0f3f6;
+  border-radius: 4px;
+  color: #4c596d;
+  font-size: 12px;
+  padding: 4px 6px;
+}
+
+.metaLine strong {
+  background: #e9f2fa;
+  color: #1769aa;
+}
+
+.questionActions {
+  align-items: flex-end;
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+}
+
+.questionActions > small {
+  color: #657085;
+}
+
+.statusControl {
+  display: grid;
+  gap: 3px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+}
+
+.statusControl button {
+  background: #fff;
+  border: 1px solid #d8dee7;
+  color: #657085;
+  cursor: pointer;
+  font-size: 12px;
+  min-height: 30px;
+  padding: 3px;
+}
+
+.statusControl button:first-child { border-radius: 5px 0 0 5px; }
+.statusControl button:last-child { border-radius: 0 5px 5px 0; }
+
+.statusControl .statusSelected {
+  background: #eaf3fb;
+  border-color: #7eacd3;
+  color: #1557b0;
+  font-weight: 800;
+}
+
+.textButton {
+  background: transparent;
+  border: 0;
+  color: #1557b0;
+  cursor: pointer;
+  font-weight: 800;
+  padding: 3px 0;
+}
+
+.masteryBadge {
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 4px 7px;
+}
+
+.unmastered { background: #fdebed; color: #b83944; }
+.review { background: #fff2d9; color: #946000; }
+.mastered { background: #e6f4ed; color: #227653; }
+
+.dialogBackdrop {
+  align-items: center;
+  background: rgba(20, 29, 42, 0.48);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 18px;
+  position: fixed;
+  z-index: 100;
+}
+
+.dialog {
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 18px 50px rgba(16, 26, 40, 0.24);
+  max-width: 560px;
+  padding: 22px;
+  position: relative;
+  width: 100%;
+}
+
+.dialog h3 {
+  font-size: 22px;
+  letter-spacing: 0;
+  margin: 10px 0 16px;
+}
+
+.dialogClose {
+  background: transparent;
+  border: 0;
+  color: #657085;
+  cursor: pointer;
+  font-size: 26px;
+  position: absolute;
+  right: 12px;
+  top: 8px;
+}
+
+.dialogBlock {
+  border-top: 1px solid #e4e9ef;
+  padding: 13px 0;
+}
+
+.dialogBlock p {
+  color: #4e5c70;
+  line-height: 1.7;
+  margin: 5px 0 0;
+}
+
+.dialogFooter {
+  border-top: 1px solid #e4e9ef;
+  gap: 12px;
+  padding-top: 14px;
+}
+
+.weeklyShell {
+  background: #eef2f6;
+  color: #172033;
+  min-height: 100vh;
+}
+
+.weeklyMain {
+  margin: 0 auto;
+  max-width: 980px;
+  padding: 22px 18px 50px;
+}
+
+.reportActions {
+  gap: 8px;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+.reportActions label {
+  margin-right: auto;
+  width: 220px;
+}
+
+.reportActions button {
+  cursor: pointer;
+}
+
+.reportPaper {
+  background: #fff;
+  border: 1px solid #d8dfe8;
+  box-shadow: 0 8px 28px rgba(27, 40, 60, 0.08);
+  padding: 34px;
+}
+
+.reportHeader {
+  border-bottom: 2px solid #26364d;
+  gap: 20px;
+  padding-bottom: 20px;
+}
+
+.reportHeader h1 {
+  font-size: 30px;
+  letter-spacing: 0;
+  margin: 6px 0;
+}
+
+.reportStudent {
+  border-left: 1px solid #d7dee7;
+  display: grid;
+  gap: 3px;
+  min-width: 150px;
+  padding-left: 20px;
+}
+
+.reportStudent strong {
+  font-size: 20px;
+}
+
+.reportStudent span,
+.reportStudent small {
+  color: #657085;
+}
+
+.reportMetricGrid {
+  border-bottom: 1px solid #dce3ec;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 20px;
+}
+
+.reportMetricGrid > div {
+  border-right: 1px solid #dce3ec;
+  display: grid;
+  gap: 5px;
+  padding: 17px 14px;
+  text-align: center;
+}
+
+.reportMetricGrid > div:last-child {
+  border-right: 0;
+}
+
+.reportMetricGrid span {
+  color: #657085;
+  font-size: 12px;
+}
+
+.reportMetricGrid strong {
+  font-size: 21px;
+}
+
+.reportSection {
+  border-bottom: 1px solid #e2e7ed;
+  padding: 18px 0;
+}
+
+.reportSectionTitle h2 {
+  font-size: 17px;
+  letter-spacing: 0;
+  margin: 0;
+}
+
+.parentSummary {
+  color: #344359;
+  font-size: 15px;
+  line-height: 1.8;
+  margin: 12px 0 0;
+}
+
+.reportSplit {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.rankedList,
+.knowledgeList,
+.planList {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.rankedList li,
+.knowledgeList li {
+  align-items: center;
+  display: flex;
+  gap: 9px;
+  min-height: 34px;
+}
+
+.rankedList li > span {
+  align-items: center;
+  background: #eef2f6;
+  border-radius: 4px;
+  display: inline-flex;
+  font-size: 12px;
+  height: 23px;
+  justify-content: center;
+  width: 23px;
+}
+
+.rankedList strong,
+.knowledgeList strong {
+  flex: 1;
+}
+
+.rankedList em,
+.knowledgeList span {
+  color: #657085;
+  font-size: 12px;
+  font-style: normal;
+}
+
+.reportQuestionList {
+  display: grid;
+  margin-top: 12px;
+}
+
+.reportQuestionList > div {
+  align-items: center;
+  border-bottom: 1px solid #e7ebf1;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  padding: 10px 0;
+}
+
+.reportQuestionList > div > span {
+  color: #1557b0;
+  font-weight: 900;
+}
+
+.reportQuestionList p {
+  color: #657085;
+  font-size: 12px;
+  margin: 3px 0 0;
+}
+
+.reportQuestionList em {
+  background: #fff2d9;
+  border-radius: 4px;
+  color: #946000;
+  font-size: 12px;
+  font-style: normal;
+  padding: 4px 6px;
+}
+
+.subjectDistribution {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 12px;
+}
+
+.subjectDistribution div {
+  background: #f5f7fa;
+  border-left: 3px solid #1769aa;
+  display: grid;
+  gap: 3px;
+  padding: 12px;
+}
+
+.subjectDistribution div:last-child {
+  border-left-color: #247653;
+}
+
+.subjectDistribution span {
+  color: #657085;
+  font-size: 12px;
+}
+
+.planList {
+  color: #3c4b60;
+  display: grid;
+  gap: 8px;
+  line-height: 1.55;
+  padding-left: 18px;
+}
+
+.planList li {
+  list-style: disc;
+}
+
+.reportFooter {
+  color: #4e5c70;
+  gap: 16px;
+  padding-top: 20px;
+}
+
+.reportFooter span {
+  color: #7b8798;
+  font-size: 12px;
+}
+
+@media (max-width: 760px) {
+  .pageHeader {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .headerActions {
+    width: 100%;
+  }
+
+  .headerActions a {
+    flex: 1;
+  }
+
+  .studentSwitch button {
+    align-items: center;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .metricGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .filterBar {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .subjectTabs {
+    grid-column: 1 / -1;
+  }
+
+  .questionRow {
+    align-items: start;
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  .questionVisual {
+    width: 48px;
+  }
+
+  .questionActions {
+    align-items: stretch;
+    grid-column: 1 / -1;
+    justify-items: stretch;
+  }
+
+  .questionActions > small,
+  .textButton {
+    text-align: right;
+  }
+
+  .reportActions {
+    align-items: stretch;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .reportActions label {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+
+  .reportPaper {
+    padding: 20px 16px;
+  }
+
+  .reportHeader {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .reportHeader h1 {
+    font-size: 25px;
+  }
+
+  .reportStudent {
+    border-left: 0;
+    border-top: 1px solid #d7dee7;
+    padding-left: 0;
+    padding-top: 12px;
+    width: 100%;
+  }
+
+  .reportMetricGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .reportMetricGrid > div:nth-child(2) {
+    border-right: 0;
+  }
+
+  .reportMetricGrid > div:nth-child(-n + 2) {
+    border-bottom: 1px solid #dce3ec;
+  }
+
+  .reportSplit {
+    gap: 0;
+    grid-template-columns: 1fr;
+  }
+
+  .reportFooter {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 390px) {
+  .pageHeader h2 {
+    font-size: 24px;
+  }
+
+  .studentSwitch button {
+    font-size: 12px;
+    padding: 9px 4px;
+  }
+
+  .metric {
+    padding: 12px;
+  }
+
+  .metric strong {
+    font-size: 24px;
+  }
+
+  .todaySection,
+  .listSection {
+    padding: 12px;
+  }
+
+  .priorityRow {
+    grid-template-columns: 24px 34px minmax(0, 1fr);
+    padding: 8px;
+  }
+
+  .priorityRow .dueLabel {
+    display: none;
+  }
+
+  .visualCompact {
+    width: 34px;
+  }
+
+  .filterBar {
+    grid-template-columns: 1fr;
+  }
+
+  .subjectTabs {
+    grid-column: auto;
+  }
+
+  .statusControl button {
+    font-size: 11px;
+  }
+}
+
+@media print {
+  .weeklyShell {
+    background: #fff;
+  }
+
+  .weeklyShell :global(.topbar),
+  .reportActions {
+    display: none !important;
+  }
+
+  .weeklyMain {
+    max-width: none;
+    padding: 0;
+  }
+
+  .reportPaper {
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  .reportSection,
+  .reportQuestionList > div {
+    break-inside: avoid;
+  }
+
+  @page {
+    margin: 13mm;
+    size: A4;
+  }
+}
