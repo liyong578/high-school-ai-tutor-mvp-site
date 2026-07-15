@@ -52,12 +52,8 @@ export async function POST(request: Request) {
     return response;
   } catch (error) {
     console.error("[Auth] verify code failed:", error);
-    const message = error instanceof Error && error.message.includes("SUPABASE")
-      ? "体验码数据库未配置，请联系管理员检查 SUPABASE_URL 和 SUPABASE_SERVICE_ROLE_KEY。"
-      : "体验码验证暂时失败，请稍后再试。";
-
     return NextResponse.json(
-      { success: false, message },
+      { success: false, message: "体验码验证暂时失败，请稍后再试。" },
       { status: 500 }
     );
   }
