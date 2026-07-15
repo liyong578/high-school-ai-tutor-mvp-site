@@ -11,6 +11,8 @@ const STUDENT_AI_BUSY_MESSAGE = "AI 服务繁忙，请稍后重试。";
 
 export async function POST(request: Request) {
   const startedAt = Date.now();
+  const requestId = createRequestId();
+  console.info("[Diagnose Performance] requestId:", requestId);
 
   try {
     const session = getAuthSessionFromRequest(request);
@@ -46,6 +48,7 @@ export async function POST(request: Request) {
       isDiagramQuestion
     });
     const diagnoseModelCallMs = Date.now() - modelStartedAt;
+    console.info("[Diagnose Performance] diagnosisCallMs:", diagnoseModelCallMs);
     const lightweightReport = {
       ...report,
       grade: report.grade || grade,
@@ -55,11 +58,13 @@ export async function POST(request: Request) {
       practiceQuestions: []
     };
 
+    const usageRecordStartedAt = Date.now();
     await recordSuccessfulDiagnosis(session, {
       subject: body.subject,
       question: body.question,
       report: lightweightReport
     });
+    const usageRecordMs = Date.now() - usageRecordStartedAt;
 
     const diagnoseTotalMs = Date.now() - startedAt;
     console.info("[Diagnose API] grade:", grade);
@@ -67,12 +72,17 @@ export async function POST(request: Request) {
     console.info("[Diagnose API] diagramUnderstandingLength:", diagramUnderstanding.length);
     console.info("[Diagnose API] diagnoseModelCallMs:", diagnoseModelCallMs);
     console.info("[Diagnose API] diagnoseTotalMs:", diagnoseTotalMs);
+    console.info("[Diagnose Performance] requestId:", requestId);
+    console.info("[Diagnose Performance] usageRecordMs:", usageRecordMs);
+    console.info("[Diagnose Performance] requestTotalMs:", diagnoseTotalMs);
     console.info("[Diagnose API] outputLength:", JSON.stringify(lightweightReport).length);
     console.info("[Diagnose API] practiceQuestionsGenerated=false");
 
     return NextResponse.json({ success: true, report: lightweightReport });
   } catch (error) {
     console.error("[Diagnose API] error:", error);
+    console.info("[Diagnose Performance] requestId:", requestId);
+    console.info("[Diagnose Performance] requestTotalMs:", Date.now() - startedAt);
 
     const classified = classifyDiagnoseError(error);
 
@@ -133,4 +143,8 @@ function classifyDiagnoseError(error: unknown) {
     errorType: "ai_service_busy",
     retryAttempted: false
   };
+}
+
+function createRequestId() {
+  return `diagnose-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }

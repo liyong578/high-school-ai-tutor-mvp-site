@@ -32,6 +32,7 @@ type ImageToTextInput = {
 
 type RecognitionOptions = {
   forceVision?: boolean;
+  allowVisionFallback?: boolean;
 };
 
 const OCR_PLACEHOLDER_MESSAGE = "图片识别接口待接入，请先手动输入题目文字。";
@@ -140,7 +141,13 @@ export async function recognizeQuestionImage(input: ImageToTextInput, options: R
       };
     }
 
-    return recognizeWithTencentFirst(input, startedAt, provider, tencentConfigured);
+    return recognizeWithTencentFirst(
+      input,
+      startedAt,
+      provider,
+      tencentConfigured,
+      options.allowVisionFallback !== false
+    );
   }
 
   if (provider === "bestopenapi") {
@@ -199,7 +206,8 @@ async function recognizeWithTencentFirst(
   input: ImageToTextInput,
   startedAt: number,
   configuredProvider: string,
-  tencentConfigured: boolean
+  tencentConfigured: boolean,
+  allowVisionFallback: boolean
 ): Promise<ImageToTextResult> {
   const fallbackProvider = (process.env.OCR_FALLBACK_PROVIDER || "bestopenapi").trim().toLowerCase();
 
@@ -255,7 +263,7 @@ async function recognizeWithTencentFirst(
   const fallbackReason = tencentResult.success ? assessment.reason : tencentResult.errorType || "tencent_failed";
   console.info("[OCR Tencent] fallbackReason:", fallbackReason);
 
-  if (fallbackProvider === "bestopenapi") {
+  if (allowVisionFallback && fallbackProvider === "bestopenapi") {
     console.info("[OCR] calling vision fallback");
     const fallbackResult = await recognizeWithBestOpenApi(input, { fallbackUsed: true, fallbackReason, startedAt });
     const totalDurationMs = Date.now() - startedAt;
