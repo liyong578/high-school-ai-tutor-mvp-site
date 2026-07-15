@@ -1,7 +1,11 @@
 import type { ChoiceAnswer, ChoiceJudgement, DiagnosisInput, StudyReport } from "@/lib/types";
 import { getMistakeTagOptions, normalizeGrade, normalizeReport } from "@/lib/model/reportPrompt";
 
-export type DiagnosisTaskName = "diagnosis_core" | "student_report" | "parent_training_report";
+export type DiagnosisTaskName =
+  | "diagnosis_core"
+  | "student_report"
+  | "parent_training_report"
+  | "legacy_report";
 
 export type DiagnosisTaskSpec = {
   name: DiagnosisTaskName;
@@ -135,7 +139,7 @@ function buildCoreTask(input: DiagnosisInput): DiagnosisTaskSpec {
 
   return {
     name: "diagnosis_core",
-    maxTokens: 1100,
+    maxTokens: 1800,
     timeoutMs: 22000,
     retries: 1,
     systemPrompt: [
