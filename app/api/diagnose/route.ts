@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       subject: body.subject,
       grade,
       chapter: body.chapter,
-      question: mergeQuestionWithDiagramDescription(body.question, diagramUnderstanding, isDiagramQuestion),
+      question: safeString(body.question),
       studentAnswer: body.studentAnswer,
       stuckPoint: body.stuckPoint,
       diagramDescription: diagramUnderstanding,
@@ -104,14 +104,6 @@ function normalizeGrade(value: unknown): Grade {
 
 function safeString(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
-}
-
-function mergeQuestionWithDiagramDescription(question: unknown, diagramUnderstanding: string, isDiagramQuestion: boolean) {
-  const text = safeString(question);
-  if (!isDiagramQuestion || !diagramUnderstanding) return text;
-  if (text.includes(diagramUnderstanding)) return text;
-
-  return `${text}\n\n是否图形题：是\n图形信息理解：\n${diagramUnderstanding}`;
 }
 
 function classifyDiagnoseError(error: unknown) {

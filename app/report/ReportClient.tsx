@@ -540,7 +540,7 @@ function ChoiceAnswerCard({ choiceAnswer }: { choiceAnswer: ChoiceAnswer }) {
       <p className="lh-choice-reason"><strong>为什么选它：</strong><FormulaRenderer inline text={choiceAnswer.reason} /></p>
       <div className="lh-option-grid wide">
         {(["A", "B", "C", "D"] as const).map((option) => {
-          const isCorrect = choiceAnswer.correctOption === option;
+          const isCorrect = choiceAnswer.correctOption.includes(option);
           return (
             <div className={isCorrect ? "correct" : ""} key={option}>
               <strong>{option}</strong>

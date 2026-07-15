@@ -27,7 +27,7 @@ export type ChoiceAnswer = {
   };
   commonMistake?: string;
   consistencyWarning?: string;
-  correctOption: "A" | "B" | "C" | "D" | "不确定";
+  correctOption: string;
   correctContent: string;
   reason: string;
   optionAnalysis: {

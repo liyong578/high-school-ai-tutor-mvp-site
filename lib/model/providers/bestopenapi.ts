@@ -2,6 +2,10 @@ import { buildDiagnosisSystemPrompt, buildDiagnosisUserPrompt, normalizeGrade, n
 import type { ModelProvider } from "@/lib/model/types";
 import type { DiagnosisInput, StudyReport } from "@/lib/types";
 import { FetchWithRetryError, fetchWithRetry } from "@/lib/utils/fetchWithRetry";
+import {
+  runDiagnosisPipeline,
+  type DiagnosisTaskSpec
+} from "@/lib/model/diagnosisPipeline";
 
 type DiagnosisModelConfig = {
   apiKey: string;
@@ -54,148 +58,143 @@ globalThis.__lianhuiDiagnosisHealthState = diagnosisHealthState;
 export const bestOpenApiProvider: ModelProvider = {
   name: "bestopenapi",
   async diagnose(input) {
-    const startedAt = Date.now();
-    const primaryConfig = buildPrimaryConfig();
-    const secondaryConfig = buildSecondaryConfig(primaryConfig);
-    const fallbackEnabled = Boolean(secondaryConfig);
-    const circuitOpen = isPrimaryCircuitOpen();
-    const shouldSkipPrimary = circuitOpen && Boolean(secondaryConfig);
+    return runDiagnosisPipeline(input, runRoutedDiagnosisTask);
+  }
+};
 
-    console.info("[DIAGNOSE] primaryModel=", primaryConfig.model);
-    console.info("[DIAGNOSE] primaryBaseUrl=", primaryConfig.baseUrl);
-    console.info("[DIAGNOSE] fallbackEnabled=", fallbackEnabled);
-    console.info("[DIAGNOSE] fallbackModel=", secondaryConfig?.model || "not_configured");
-    console.info("[DIAGNOSE] fallbackBaseUrl=", secondaryConfig?.baseUrl || "not_configured");
-    console.info("[DIAGNOSE] primaryCircuitOpen=", circuitOpen);
-    console.info("[DIAGNOSE] primaryCircuitOpenUntil=", diagnosisHealthState.circuitOpenUntil || "not_open");
-    console.info("[BestOpenAPI] grade:", normalizeGrade(input.grade));
-    console.info("[BestOpenAPI] call mode: primary/secondary route + circuit breaker");
+async function runRoutedDiagnosisTask(task: DiagnosisTaskSpec) {
+  const startedAt = Date.now();
+  const primaryConfig = buildPrimaryConfig();
+  const secondaryConfig = buildSecondaryConfig(primaryConfig);
+  const circuitOpen = isPrimaryCircuitOpen();
+  const shouldSkipPrimary = circuitOpen && Boolean(secondaryConfig);
+  let finalConfig = primaryConfig;
+  let modelResponse: ModelResponse;
+  let fallbackUsed = false;
+  let fallbackReason = "none";
+  let primaryStatus: number | undefined;
+  let secondaryStatus: number | undefined;
 
-    let modelResponse: ModelResponse;
-    let finalConfig = primaryConfig;
-    let fallbackUsed = false;
-    let fallbackReason = "none";
-    let primaryStatus: number | undefined;
-    let secondaryStatus: number | undefined;
+  console.info(`[DIAGNOSE Task] ${task.name} start`);
+  console.info(`[DIAGNOSE Task] ${task.name} maxTokens=`, task.maxTokens);
+  console.info(`[DIAGNOSE Task] ${task.name} timeoutMs=`, task.timeoutMs);
+  console.info(`[DIAGNOSE Task] ${task.name} primaryCircuitOpen=`, circuitOpen);
 
-    try {
-      if (shouldSkipPrimary && secondaryConfig) {
-        fallbackReason = "primary_circuit_open";
-        console.info("[DIAGNOSE] primarySkipped=", true);
-        console.info("[DIAGNOSE] fallbackTriggered=", true);
-        console.info("[DIAGNOSE] fallbackReason=", fallbackReason);
-        console.info("[DIAGNOSE] fallbackAttemptStart");
-        modelResponse = await requestDiagnosisModel(secondaryConfig, buildDiagnosisRequestBody(input, secondaryConfig.model));
-        secondaryStatus = modelResponse.status;
-        finalConfig = secondaryConfig;
-        fallbackUsed = true;
-        console.info("[DIAGNOSE] fallbackStatus=", secondaryStatus);
-      } else {
-        modelResponse = await requestDiagnosisModel(primaryConfig, buildDiagnosisRequestBody(input, primaryConfig.model));
-        primaryStatus = modelResponse.status;
-        console.info("[DIAGNOSE] primaryStatus=", primaryStatus);
+  try {
+    if (shouldSkipPrimary && secondaryConfig) {
+      fallbackUsed = true;
+      fallbackReason = "primary_circuit_open";
+      finalConfig = secondaryConfig;
+      modelResponse = await requestDiagnosisTaskModel(secondaryConfig, task);
+      secondaryStatus = modelResponse.status;
+    } else {
+      modelResponse = await requestDiagnosisTaskModel(primaryConfig, task);
+      primaryStatus = modelResponse.status;
 
-        if (!modelResponse.ok) {
-          fallbackReason = getStatusFallbackReason(modelResponse.status, modelResponse.responseText);
-          console.info("[DIAGNOSE] primaryFailedReason=", fallbackReason);
-
-          if (secondaryConfig && shouldSwitchForStatus(modelResponse.status, modelResponse.responseText)) {
-            recordPrimaryFailure(fallbackReason);
-            console.info("[DIAGNOSE] fallbackTriggered=", true);
-            console.info("[DIAGNOSE] fallbackModel=", secondaryConfig.model);
-            console.info("[DIAGNOSE] fallbackBaseUrl=", secondaryConfig.baseUrl);
-            console.info("[DIAGNOSE] fallbackReason=", fallbackReason);
-            console.info("[DIAGNOSE] fallbackAttemptStart");
-            modelResponse = await requestDiagnosisModel(secondaryConfig, buildDiagnosisRequestBody(input, secondaryConfig.model));
-            secondaryStatus = modelResponse.status;
-            finalConfig = secondaryConfig;
-            fallbackUsed = true;
-            console.info("[DIAGNOSE] fallbackStatus=", secondaryStatus);
-          } else {
-            throw new Error(classifyBestOpenApiStatus(modelResponse.status, modelResponse.responseText));
-          }
-        } else {
-          recordPrimarySuccess();
-        }
-      }
-    } catch (error) {
-      fallbackReason = getFailureReason(error);
-      primaryStatus = primaryStatus || getFailureStatus(error);
-      console.info("[DIAGNOSE] primaryStatus=", primaryStatus || "no_status");
-      console.info("[DIAGNOSE] primaryFailedReason=", fallbackReason);
-
-      if (!fallbackUsed && secondaryConfig && shouldSwitchForError(error)) {
+      if (modelResponse.ok) {
+        recordPrimarySuccess();
+      } else if (secondaryConfig && shouldSwitchForStatus(modelResponse.status, modelResponse.responseText)) {
+        fallbackReason = getStatusFallbackReason(modelResponse.status, modelResponse.responseText);
         recordPrimaryFailure(fallbackReason);
-        console.info("[DIAGNOSE] fallbackTriggered=", true);
-        console.info("[DIAGNOSE] fallbackModel=", secondaryConfig.model);
-        console.info("[DIAGNOSE] fallbackBaseUrl=", secondaryConfig.baseUrl);
-        console.info("[DIAGNOSE] fallbackReason=", fallbackReason);
-        console.info("[DIAGNOSE] fallbackAttemptStart");
-        modelResponse = await requestDiagnosisModel(secondaryConfig, buildDiagnosisRequestBody(input, secondaryConfig.model));
-        secondaryStatus = modelResponse.status;
-        finalConfig = secondaryConfig;
         fallbackUsed = true;
-        console.info("[DIAGNOSE] fallbackStatus=", secondaryStatus);
+        finalConfig = secondaryConfig;
+        modelResponse = await requestDiagnosisTaskModel(secondaryConfig, task);
+        secondaryStatus = modelResponse.status;
       } else {
+        throw new Error(classifyBestOpenApiStatus(modelResponse.status, modelResponse.responseText));
+      }
+    }
+  } catch (error) {
+    fallbackReason = getFailureReason(error);
+    primaryStatus = primaryStatus || getFailureStatus(error);
+
+    if (!fallbackUsed && secondaryConfig && shouldSwitchForError(error)) {
+      recordPrimaryFailure(fallbackReason);
+      fallbackUsed = true;
+      finalConfig = secondaryConfig;
+
+      try {
+        modelResponse = await requestDiagnosisTaskModel(secondaryConfig, task);
+        secondaryStatus = modelResponse.status;
+      } catch (fallbackError) {
         recordDiagnosisResult({
           success: false,
-          finalProvider: "none",
-          fallbackUsed,
-          reason: fallbackReason,
-          finalModel: "none",
+          finalProvider: "secondary",
+          fallbackUsed: true,
+          reason: getFailureReason(fallbackError),
+          finalModel: secondaryConfig.model,
           primaryStatus,
-          secondaryStatus,
+          secondaryStatus: getFailureStatus(fallbackError),
           totalDurationMs: Date.now() - startedAt
         });
-        throw error;
+        throw fallbackError;
       }
-    }
-
-    console.info("[DIAGNOSE] fallbackUsed=", fallbackUsed);
-    console.info("[DIAGNOSE] finalProvider=", finalConfig.label);
-    console.info("[DIAGNOSE] finalModel=", finalConfig.model);
-    console.info("[DIAGNOSE] totalDurationMs=", Date.now() - startedAt);
-    console.info("[BestOpenAPI] response status:", modelResponse.status);
-    console.info("[BestOpenAPI] response text:", sanitizeLogText(modelResponse.responseText));
-
-    if (!modelResponse.ok) {
-      const finalReason = classifyBestOpenApiStatus(modelResponse.status, modelResponse.responseText);
+    } else {
       recordDiagnosisResult({
         success: false,
-        finalProvider: finalConfig.label,
+        finalProvider: "none",
         fallbackUsed,
-        reason: finalReason,
-        finalModel: finalConfig.model,
+        reason: fallbackReason,
+        finalModel: "none",
         primaryStatus,
-        secondaryStatus: finalConfig.label === "secondary" ? modelResponse.status : secondaryStatus,
+        secondaryStatus,
         totalDurationMs: Date.now() - startedAt
       });
-      throw new Error(finalReason);
+      throw error;
     }
+  }
 
-    const content = extractAssistantContent(modelResponse.responseText);
-    const parseStartedAt = Date.now();
-    const report = await parseReportFromText(content, input, async (rawText, localError) => {
-      console.warn("[BestOpenAPI] local JSON recovery failed:", localError.message);
-      return repairReportJsonWithModel({ config: finalConfig, rawText });
-    });
-    console.info("[BestOpenAPI] reportJsonParseMs:", Date.now() - parseStartedAt);
-    const normalizedReport = normalizeReport(report);
-
+  if (!modelResponse.ok) {
+    const finalReason = classifyBestOpenApiStatus(modelResponse.status, modelResponse.responseText);
     recordDiagnosisResult({
-      success: true,
+      success: false,
       finalProvider: finalConfig.label,
       fallbackUsed,
-      reason: fallbackUsed ? fallbackReason : "none",
+      reason: finalReason,
       finalModel: finalConfig.model,
       primaryStatus,
       secondaryStatus: finalConfig.label === "secondary" ? modelResponse.status : secondaryStatus,
       totalDurationMs: Date.now() - startedAt
     });
-
-    return { ...normalizedReport, grade: normalizeGrade(input.grade) };
+    throw new Error(finalReason);
   }
-};
+
+  const assistantContent = extractAssistantContent(modelResponse.responseText);
+  recordDiagnosisResult({
+    success: true,
+    finalProvider: finalConfig.label,
+    fallbackUsed,
+    reason: fallbackUsed ? fallbackReason : "none",
+    finalModel: finalConfig.model,
+    primaryStatus,
+    secondaryStatus: finalConfig.label === "secondary" ? modelResponse.status : secondaryStatus,
+    totalDurationMs: Date.now() - startedAt
+  });
+
+  console.info(`[DIAGNOSE Task] ${task.name} finalProvider=`, finalConfig.label);
+  console.info(`[DIAGNOSE Task] ${task.name} fallbackUsed=`, fallbackUsed);
+  console.info(`[DIAGNOSE Task] ${task.name} durationMs=`, Date.now() - startedAt);
+  return assistantContent;
+}
+
+async function requestDiagnosisTaskModel(config: DiagnosisModelConfig, task: DiagnosisTaskSpec) {
+  return postChatCompletion({
+    apiKey: config.apiKey,
+    body: {
+      model: config.model,
+      temperature: 0.1,
+      max_tokens: task.maxTokens,
+      messages: [
+        { role: "system", content: task.systemPrompt },
+        { role: "user", content: task.userPrompt }
+      ]
+    },
+    logPrefix: `[BestOpenAPI] ${config.label} ${task.name}`,
+    requestUrl: config.requestUrl,
+    retries: task.retries,
+    timeoutMs: task.timeoutMs
+  });
+}
 
 export function getDiagnosisHealthSnapshot() {
   const primary = getPrimaryConfigSnapshot();
