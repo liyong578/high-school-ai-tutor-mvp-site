@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "crypto";
-import { AUTH_COOKIE_NAME, LEGACY_AUTH_COOKIE_NAME, SESSION_MAX_AGE_SECONDS } from "@/lib/auth/constants";
+import { AUTH_COOKIE_NAME, LEGACY_AUTH_COOKIE_NAME, PREVIOUS_AUTH_COOKIE_NAME, SESSION_MAX_AGE_SECONDS } from "@/lib/auth/constants";
 import type { AuthSession } from "@/lib/auth/types";
 
 export function createAuthToken(session: AuthSession) {
@@ -48,7 +48,9 @@ export function buildAuthCookie(token: string) {
 }
 
 export function buildLegacyAuthCookieRemoval() {
-  return `${LEGACY_AUTH_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+  return [PREVIOUS_AUTH_COOKIE_NAME, LEGACY_AUTH_COOKIE_NAME]
+    .map((name) => `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`)
+    .join(", ");
 }
 
 function readCookie(cookieHeader: string, name: string) {
