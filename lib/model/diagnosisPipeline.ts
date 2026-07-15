@@ -2,6 +2,7 @@ import type { ChoiceAnswer, ChoiceJudgement, DiagnosisInput, StudyReport } from 
 import { getMistakeTagOptions, normalizeGrade, normalizeReport } from "@/lib/model/reportPrompt";
 
 export type DiagnosisTaskName =
+  | "compact_report"
   | "diagnosis_core"
   | "student_report"
   | "parent_training_report"
@@ -14,6 +15,7 @@ export type DiagnosisTaskSpec = {
   maxTokens: number;
   timeoutMs: number;
   retries: number;
+  totalBudgetMs?: number;
 };
 
 export type DiagnosisTaskRunner = (task: DiagnosisTaskSpec) => Promise<string>;
@@ -60,76 +62,133 @@ export async function runDiagnosisPipeline(
   runTask: DiagnosisTaskRunner
 ): Promise<StudyReport> {
   const startedAt = Date.now();
-  const coreStartedAt = Date.now();
-  const coreText = await runTask(buildCoreTask(input));
-  const parsedCore = parseJsonObject<Record<string, unknown>>(coreText);
-  const core = normalizeDiagnosisCore(parsedCore, input);
-
-  console.info("[Diagnosis Pipeline] diagnosisCoreMs:", Date.now() - coreStartedAt);
-  console.info("[Diagnosis Pipeline] questionType:", core.questionType);
-  console.info("[Diagnosis Pipeline] stemRequirement:", core.stemRequirement);
-  console.info("[Diagnosis Pipeline] finalAnswer:", core.finalAnswer);
-  console.info("[Diagnosis Pipeline] consistencyStatus:", core.consistencyStatus);
-
-  const studentStartedAt = Date.now();
-  const parentStartedAt = Date.now();
-  const [studentResult, parentResult] = await Promise.allSettled([
-    runTask(buildStudentTask(input, core)),
-    runTask(buildParentTask(input, core))
-  ]);
-
-  const studentReportMs = Date.now() - studentStartedAt;
-  const parentReportMs = Date.now() - parentStartedAt;
-  console.info("[Diagnosis Pipeline] studentReportMs:", studentReportMs);
-  console.info("[Diagnosis Pipeline] parentTrainingReportMs:", parentReportMs);
-  console.info("[Diagnosis Pipeline] studentReportStatus:", studentResult.status);
-  console.info("[Diagnosis Pipeline] parentTrainingReportStatus:", parentResult.status);
-
-  const mergeStartedAt = Date.now();
-  let studentModule = buildStudentFallback(input, core);
-  let parentModule = buildParentFallback(core);
-
-  if (studentResult.status === "fulfilled") {
-    try {
-      studentModule = normalizeStudentModule(
-        parseJsonObject<Record<string, unknown>>(studentResult.value),
-        input,
-        core
-      );
-    } catch (error) {
-      console.warn("[Diagnosis Pipeline] student module parse failed; using core fallback", error);
-    }
-  }
-
-  if (parentResult.status === "fulfilled") {
-    try {
-      parentModule = normalizeParentModule(
-        parseJsonObject<Record<string, unknown>>(parentResult.value),
-        core
-      );
-    } catch (error) {
-      console.warn("[Diagnosis Pipeline] parent module parse failed; using core fallback", error);
-    }
-  }
+  const modelStartedAt = Date.now();
+  const reportText = await runTask(buildCompactReportTask(input));
+  const modelCallMs = Date.now() - modelStartedAt;
+  const raw = safelyParseTaskJson(reportText);
+  const core = normalizeDiagnosisCore(raw, input);
+  let studentModule = normalizeStudentModule(raw, input, core);
+  let parentModule = normalizeParentModule(raw, core);
 
   if (containsConflictingAnswer(studentModule, core)) {
-    console.warn("[Diagnosis Pipeline] student module answer conflict; using core fallback");
+    console.warn("[Diagnosis Pipeline] compact student content conflicts with core; using local fallback");
     studentModule = buildStudentFallback(input, core);
   }
 
   if (containsConflictingAnswer(parentModule, core)) {
-    console.warn("[Diagnosis Pipeline] parent module answer conflict; using core fallback");
+    console.warn("[Diagnosis Pipeline] compact parent content conflicts with core; using local fallback");
     parentModule = buildParentFallback(core);
   }
 
+  const mergeStartedAt = Date.now();
   const report = mergeReport(input, core, studentModule, parentModule);
   const normalized = normalizeReport(report, { isDiagramQuestion: Boolean(input.isDiagramQuestion) });
   const finalReport = enforceFinalConsistency(normalized, core);
 
+  console.info("[Diagnosis Pipeline] mode: compact_single_call");
+  console.info("[Diagnosis Pipeline] compactModelCallMs:", modelCallMs);
+  console.info("[Diagnosis Pipeline] questionType:", core.questionType);
+  console.info("[Diagnosis Pipeline] finalAnswer:", core.finalAnswer);
+  console.info("[Diagnosis Pipeline] consistencyStatus:", core.consistencyStatus);
   console.info("[Diagnosis Pipeline] finalMergeCheckMs:", Date.now() - mergeStartedAt);
   console.info("[Diagnosis Pipeline] pipelineTotalMs:", Date.now() - startedAt);
 
   return finalReport;
+}
+
+function buildCompactReportTask(input: DiagnosisInput): DiagnosisTaskSpec {
+  const grade = normalizeGrade(input.grade);
+  const subject = input.subject === "chemistry" ? "化学" : "物理";
+  const allowedMistakeTags = getMistakeTagOptions(input.subject, Boolean(input.isDiagramQuestion));
+
+  return {
+    name: "compact_report",
+    maxTokens: 3000,
+    timeoutMs: 20000,
+    totalBudgetMs: 30000,
+    retries: 0,
+    systemPrompt: [
+      "你是高中物理化学错题诊断引擎。一次生成紧凑、结构化的完整诊断事实和短报告。",
+      "选择题必须先识别题干要求，再逐项判断 A/B/C/D，最后根据题干要求和逐项判断推出 final_answer。",
+      "final_answer 不能从 common_mistake、易错提醒或其他自由文本中猜测。",
+      "所有模块必须复用同一答案和同一组选项判断，不允许前后矛盾。",
+      "错因分析结论先行但要讲清真正错误入口，解题步骤保持 4-6 步，家长摘要 2-3 句话。",
+      "不生成同类题，不写百科式长文，不写无关鼓励。",
+      "公式使用 LaTeX。只输出一个 JSON 对象，不要 Markdown，不要额外解释。"
+    ].join("\n"),
+    userPrompt: JSON.stringify({
+      subject,
+      grade,
+      chapter: input.chapter || "不确定",
+      question: input.question,
+      student_answer: input.studentAnswer || "未填写",
+      stuck_point: input.stuckPoint || "未填写",
+      is_diagram_question: Boolean(input.isDiagramQuestion),
+      diagram_understanding: input.isDiagramQuestion
+        ? input.diagramUnderstanding || input.diagramDescription || ""
+        : "",
+      allowed_mistake_types: allowedMistakeTags,
+      output_shape: {
+        subject,
+        grade,
+        question_type: "single_choice / multiple_choice / calculation / explanation / unknown",
+        stem_requirement: "选择正确项 / 选择不正确项 / 选择错误项 / 求解 / 其他",
+        option_judgements: {
+          A: { judgement: "correct / incorrect / unknown", reason: "1-2 句明确理由" },
+          B: { judgement: "correct / incorrect / unknown", reason: "1-2 句明确理由" },
+          C: { judgement: "correct / incorrect / unknown", reason: "1-2 句明确理由" },
+          D: { judgement: "correct / incorrect / unknown", reason: "1-2 句明确理由" }
+        },
+        final_answer: "选择题只写选项字母；非选择题写关键结论",
+        final_answer_text: "最终答案内容或关键结论",
+        knowledge_points: ["3-5 个短项"],
+        mistake_types: ["从 allowed_mistake_types 中选择 1-3 个"],
+        common_mistake: "最易误选项或常见错误及原因",
+        consistency_status: "consistent / inconsistent",
+        topicCard: {
+          subject,
+          chapter: "章节",
+          knowledgePoints: ["与 knowledge_points 一致"],
+          difficulty: "基础/中等/较难"
+        },
+        conceptCard: {
+          oneSentence: "一句话核心理解",
+          lifeAnalogy: "一句简短类比或直接解释",
+          formulaMeaning: "公式或关系含义",
+          commonMistakes: ["2-3 条短提醒"],
+          examFocus: "考试重点"
+        },
+        solutionSteps: [
+          { name: "Step 1", content: "短句" },
+          { name: "Step 2", content: "短句" },
+          { name: "Step 3", content: "短句" },
+          { name: "Step 4", content: "短句" }
+        ],
+        errorDiagnosis: {
+          tags: ["与 mistake_types 完全一致"],
+          reason: "为什么会错，150 字以内",
+          correctUnderstanding: "正确理解",
+          fixMethod: "下次怎么避免"
+        },
+        reviewAdvice: {
+          weakPoint: "薄弱点",
+          nextStep: "下一步建议",
+          trainingDirection: "训练方向",
+          parentSummary: "家长摘要，2-3 句话"
+        },
+        practiceQuestions: []
+      }
+    })
+  };
+}
+
+function safelyParseTaskJson(text: string): Record<string, unknown> {
+  try {
+    return parseJsonObject<Record<string, unknown>>(text);
+  } catch (error) {
+    console.warn("[Diagnosis Pipeline] compact JSON parse failed; using local report fallback", error);
+    return {};
+  }
 }
 
 function buildCoreTask(input: DiagnosisInput): DiagnosisTaskSpec {

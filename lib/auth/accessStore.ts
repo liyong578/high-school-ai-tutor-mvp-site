@@ -30,6 +30,7 @@ const DEFAULT_ORGANIZATION_NAME = "练会内测";
 const DEFAULT_CODE_MAX_USES = 9999;
 const DEFAULT_PHONE_LIMIT = 9999;
 const LOCAL_FALLBACK_CODE = "LH2026";
+const ACCESS_DB_TIMEOUT_MS = 2000;
 
 export async function verifyAccessCode(input: VerifyAccessInput) {
   const phone = normalizePhone(input.phone);
@@ -218,13 +219,20 @@ async function consumeAccessCode(input: {
 }
 
 async function getAccessCodeRecord(code: string) {
+  const startedAt = Date.now();
+
   try {
     const supabase = createSupabaseServiceClient();
-    const { data, error } = await supabase
+    const query = supabase
       .from("experience_codes")
       .select("*")
       .eq("code", code)
       .maybeSingle<Record<string, unknown>>();
+    const { data, error } = await withTimeout(
+      Promise.resolve(query),
+      ACCESS_DB_TIMEOUT_MS,
+      "access_database_timeout"
+    );
 
     if (error) {
       throw new Error(`体验码数据库查询失败：${error.message}`);
@@ -238,6 +246,8 @@ async function getAccessCodeRecord(code: string) {
     }
 
     throw new Error(`体验码数据库查询失败：${getErrorMessage(error)}`);
+  } finally {
+    console.info("[Auth Performance] accessCodeLookupMs:", Date.now() - startedAt);
   }
 }
 
@@ -314,6 +324,24 @@ function buildLocalFallbackRecord(code: string): ExperienceCodeRow {
 function canUseLocalFallback(code: string, error: unknown) {
   const message = getErrorMessage(error);
   return code === LOCAL_FALLBACK_CODE && /fetch failed|network|timeout|ENOTFOUND|ECONNRESET|数据库查询失败/i.test(message);
+}
+
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, errorMessage: string) {
+  return new Promise<T>((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error(errorMessage)), timeoutMs);
+
+    promise.then(
+      (value) => {
+        clearTimeout(timeout);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timeout);
+        reject(error);
+      }
+    );
+  });
 }
 
 function getErrorMessage(error: unknown) {

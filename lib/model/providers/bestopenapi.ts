@@ -58,36 +58,9 @@ globalThis.__lianhuiDiagnosisHealthState = diagnosisHealthState;
 export const bestOpenApiProvider: ModelProvider = {
   name: "bestopenapi",
   async diagnose(input) {
-    try {
-      return await runDiagnosisPipeline(input, runRoutedDiagnosisTask);
-    } catch (error) {
-      console.error("[Diagnosis Pipeline] structured pipeline failed; using legacy report fallback:", error);
-      return runLegacyDiagnosis(input);
-    }
+    return runDiagnosisPipeline(input, runRoutedDiagnosisTask);
   }
 };
-
-async function runLegacyDiagnosis(input: DiagnosisInput): Promise<StudyReport> {
-  const startedAt = Date.now();
-  const task: DiagnosisTaskSpec = {
-    name: "legacy_report",
-    systemPrompt: buildDiagnosisSystemPrompt(input),
-    userPrompt: buildDiagnosisUserPrompt(input),
-    maxTokens: 4200,
-    timeoutMs: 35000,
-    retries: 2
-  };
-  const content = await runRoutedDiagnosisTask(task);
-  const parseStartedAt = Date.now();
-  const report = await parseReportFromText(content, input, async (rawText, localError) => {
-    console.warn("[BestOpenAPI] legacy local JSON recovery failed:", localError.message);
-    return repairReportJsonWithModel({ config: buildPrimaryConfig(), rawText });
-  });
-
-  console.info("[Diagnosis Pipeline] legacyReportParseMs:", Date.now() - parseStartedAt);
-  console.info("[Diagnosis Pipeline] legacyFallbackTotalMs:", Date.now() - startedAt);
-  return normalizeReport(report, { isDiagramQuestion: Boolean(input.isDiagramQuestion) });
-}
 
 async function runRoutedDiagnosisTask(task: DiagnosisTaskSpec) {
   const startedAt = Date.now();
@@ -112,10 +85,10 @@ async function runRoutedDiagnosisTask(task: DiagnosisTaskSpec) {
       fallbackUsed = true;
       fallbackReason = "primary_circuit_open";
       finalConfig = secondaryConfig;
-      modelResponse = await requestDiagnosisTaskModel(secondaryConfig, task);
+      modelResponse = await requestDiagnosisTaskModel(secondaryConfig, task, startedAt);
       secondaryStatus = modelResponse.status;
     } else {
-      modelResponse = await requestDiagnosisTaskModel(primaryConfig, task);
+      modelResponse = await requestDiagnosisTaskModel(primaryConfig, task, startedAt);
       primaryStatus = modelResponse.status;
 
       if (modelResponse.ok) {
@@ -125,7 +98,7 @@ async function runRoutedDiagnosisTask(task: DiagnosisTaskSpec) {
         recordPrimaryFailure(fallbackReason);
         fallbackUsed = true;
         finalConfig = secondaryConfig;
-        modelResponse = await requestDiagnosisTaskModel(secondaryConfig, task);
+        modelResponse = await requestDiagnosisTaskModel(secondaryConfig, task, startedAt);
         secondaryStatus = modelResponse.status;
       } else {
         throw new Error(classifyBestOpenApiStatus(modelResponse.status, modelResponse.responseText));
@@ -141,7 +114,7 @@ async function runRoutedDiagnosisTask(task: DiagnosisTaskSpec) {
       finalConfig = secondaryConfig;
 
       try {
-        modelResponse = await requestDiagnosisTaskModel(secondaryConfig, task);
+        modelResponse = await requestDiagnosisTaskModel(secondaryConfig, task, startedAt);
         secondaryStatus = modelResponse.status;
       } catch (fallbackError) {
         recordDiagnosisResult({
@@ -204,7 +177,22 @@ async function runRoutedDiagnosisTask(task: DiagnosisTaskSpec) {
   return assistantContent;
 }
 
-async function requestDiagnosisTaskModel(config: DiagnosisModelConfig, task: DiagnosisTaskSpec) {
+async function requestDiagnosisTaskModel(
+  config: DiagnosisModelConfig,
+  task: DiagnosisTaskSpec,
+  taskStartedAt: number
+) {
+  const totalBudgetMs = task.totalBudgetMs || task.timeoutMs;
+  const remainingMs = totalBudgetMs - (Date.now() - taskStartedAt);
+
+  if (remainingMs <= 0) {
+    throw new Error("AI_SERVICE_BUSY:diagnosis_budget_exhausted");
+  }
+
+  const timeoutMs = Math.max(1, Math.min(task.timeoutMs, remainingMs));
+  console.info(`[DIAGNOSE Task] ${task.name} remainingBudgetMs=`, remainingMs);
+  console.info(`[DIAGNOSE Task] ${task.name} activeTimeoutMs=`, timeoutMs);
+
   return postChatCompletion({
     apiKey: config.apiKey,
     body: {
@@ -219,7 +207,7 @@ async function requestDiagnosisTaskModel(config: DiagnosisModelConfig, task: Dia
     logPrefix: `[BestOpenAPI] ${config.label} ${task.name}`,
     requestUrl: config.requestUrl,
     retries: task.retries,
-    timeoutMs: task.timeoutMs
+    timeoutMs
   });
 }
 
