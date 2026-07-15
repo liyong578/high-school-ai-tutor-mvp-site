@@ -10,6 +10,7 @@ type ExperienceCodeRow = {
   per_phone_limit: number;
   expires_at: string | null;
   is_active: boolean;
+  local_fallback?: boolean;
 };
 
 type PhoneQuotaOverrideRow = {
@@ -28,6 +29,7 @@ type AccessValidation = {
 const DEFAULT_ORGANIZATION_NAME = "练会内测";
 const DEFAULT_CODE_MAX_USES = 9999;
 const DEFAULT_PHONE_LIMIT = 9999;
+const LOCAL_FALLBACK_CODE = "LH2026";
 
 export async function verifyAccessCode(input: VerifyAccessInput) {
   const phone = normalizePhone(input.phone);
@@ -158,8 +160,8 @@ async function validateCodeUsage(code: string, phone: string): Promise<AccessVal
     return { success: false, message: "体验码次数已用完" };
   }
 
-  const phoneUsedCount = await getPhoneUsedCount(code, phone);
-  const phoneOverrideLimit = await getPhoneOverrideLimit(code, phone);
+  const phoneUsedCount = record.local_fallback ? 0 : await getPhoneUsedCount(code, phone);
+  const phoneOverrideLimit = record.local_fallback ? null : await getPhoneOverrideLimit(code, phone);
   const effectivePhoneLimit = phoneOverrideLimit ?? record.per_phone_limit;
 
   if (phoneUsedCount >= effectivePhoneLimit) {
@@ -179,79 +181,107 @@ async function consumeAccessCode(input: {
   ip: string;
   userAgent: string;
 }) {
-  const supabase = createSupabaseServiceClient();
-  const nextUsedCount = Number(input.record.used_count || 0) + 1;
-
-  const { error: updateError } = await supabase
-    .from("experience_codes")
-    .update({ used_count: nextUsedCount })
-    .eq("code", input.code);
-
-  if (updateError) {
-    console.warn("[Auth] access code usage update skipped", { message: updateError.message });
+  if (input.record.local_fallback) {
+    console.warn("[Auth] local access fallback used");
+    return;
   }
 
-  const { error: logError } = await supabase.from("access_logs").insert({
-    phone: input.phone,
-    student_name: input.studentName,
-    grade: input.grade,
-    code: input.code,
-    organization_name: input.organizationName,
-    ip: input.ip,
-    user_agent: input.userAgent
-  });
+  try {
+    const supabase = createSupabaseServiceClient();
+    const nextUsedCount = Number(input.record.used_count || 0) + 1;
 
-  if (logError) {
-    console.warn("[Auth] access log write skipped", { message: logError.message });
+    const { error: updateError } = await supabase
+      .from("experience_codes")
+      .update({ used_count: nextUsedCount })
+      .eq("code", input.code);
+
+    if (updateError) {
+      console.warn("[Auth] access code usage update skipped", { message: updateError.message });
+    }
+
+    const { error: logError } = await supabase.from("access_logs").insert({
+      phone: input.phone,
+      student_name: input.studentName,
+      grade: input.grade,
+      code: input.code,
+      organization_name: input.organizationName,
+      ip: input.ip,
+      user_agent: input.userAgent
+    });
+
+    if (logError) {
+      console.warn("[Auth] access log write skipped", { message: logError.message });
+    }
+  } catch (error) {
+    console.warn("[Auth] access usage persistence skipped", { message: getErrorMessage(error) });
   }
 }
 
 async function getAccessCodeRecord(code: string) {
-  const supabase = createSupabaseServiceClient();
-  const { data, error } = await supabase
-    .from("experience_codes")
-    .select("*")
-    .eq("code", code)
-    .maybeSingle<Record<string, unknown>>();
+  try {
+    const supabase = createSupabaseServiceClient();
+    const { data, error } = await supabase
+      .from("experience_codes")
+      .select("*")
+      .eq("code", code)
+      .maybeSingle<Record<string, unknown>>();
 
-  if (error) {
-    throw new Error(`体验码数据库查询失败：${error.message}`);
+    if (error) {
+      throw new Error(`体验码数据库查询失败：${error.message}`);
+    }
+
+    return data ? normalizeExperienceCodeRow(data, code) : null;
+  } catch (error) {
+    if (canUseLocalFallback(code, error)) {
+      console.warn("[Auth] access database unavailable, using local fallback");
+      return buildLocalFallbackRecord(code);
+    }
+
+    throw new Error(`体验码数据库查询失败：${getErrorMessage(error)}`);
   }
-
-  return data ? normalizeExperienceCodeRow(data, code) : null;
 }
 
 async function getPhoneUsedCount(code: string, phone: string) {
-  const supabase = createSupabaseServiceClient();
-  const { count, error } = await supabase
-    .from("access_logs")
-    .select("id", { count: "exact", head: true })
-    .eq("code", code)
-    .eq("phone", phone);
+  try {
+    const supabase = createSupabaseServiceClient();
+    const { count, error } = await supabase
+      .from("access_logs")
+      .select("id", { count: "exact", head: true })
+      .eq("code", code)
+      .eq("phone", phone);
 
-  if (error) {
-    console.warn("[Auth] phone usage count skipped", { message: error.message });
+    if (error) {
+      console.warn("[Auth] phone usage count skipped", { message: error.message });
+      return 0;
+    }
+
+    return count || 0;
+  } catch (error) {
+    console.warn("[Auth] phone usage count skipped", { message: getErrorMessage(error) });
     return 0;
   }
-
-  return count || 0;
 }
 
 async function getPhoneOverrideLimit(code: string, phone: string) {
-  const supabase = createSupabaseServiceClient();
-  const { data, error } = await supabase
-    .from("phone_quota_overrides")
-    .select("max_uses")
-    .eq("code", code)
-    .eq("phone", phone)
-    .maybeSingle<PhoneQuotaOverrideRow>();
+  try {
+    const supabase = createSupabaseServiceClient();
+    const { data, error } = await supabase
+      .from("phone_quota_overrides")
+      .select("max_uses")
+      .eq("code", code)
+      .eq("phone", phone)
+      .maybeSingle<PhoneQuotaOverrideRow>();
 
-  if (error) {
-    if (isMissingQuotaTable(error.message)) return null;
-    throw new Error(`手机号单独额度查询失败：${error.message}`);
+    if (error) {
+      if (isMissingQuotaTable(error.message)) return null;
+      throw new Error(`手机号单独额度查询失败：${error.message}`);
+    }
+
+    return typeof data?.max_uses === "number" ? data.max_uses : null;
+  } catch (error) {
+    console.warn("[Auth] phone quota override skipped", { message: getErrorMessage(error) });
+    return null;
   }
-
-  return typeof data?.max_uses === "number" ? data.max_uses : null;
 }
 
 function normalizeExperienceCodeRow(record: Record<string, unknown>, fallbackCode: string): ExperienceCodeRow {
@@ -265,6 +295,29 @@ function normalizeExperienceCodeRow(record: Record<string, unknown>, fallbackCod
     expires_at: typeof record.expires_at === "string" ? record.expires_at : null,
     is_active: record.is_active === false ? false : true
   };
+}
+
+function buildLocalFallbackRecord(code: string): ExperienceCodeRow {
+  return {
+    id: "local-fallback",
+    code,
+    organization_name: DEFAULT_ORGANIZATION_NAME,
+    max_uses: DEFAULT_CODE_MAX_USES,
+    used_count: 0,
+    per_phone_limit: DEFAULT_PHONE_LIMIT,
+    expires_at: null,
+    is_active: true,
+    local_fallback: true
+  };
+}
+
+function canUseLocalFallback(code: string, error: unknown) {
+  const message = getErrorMessage(error);
+  return code === LOCAL_FALLBACK_CODE && /fetch failed|network|timeout|ENOTFOUND|ECONNRESET|数据库查询失败/i.test(message);
+}
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error || "unknown error");
 }
 
 function toPositiveNumber(value: unknown, fallback: number) {
