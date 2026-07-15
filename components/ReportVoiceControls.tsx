@@ -6,10 +6,42 @@ import { usePathname } from "next/navigation";
 type VoiceTarget = "summary" | null;
 
 type StoredReport = {
-  errorDiagnosis?: {
+  grade?: string;
+  diagramUnderstanding?: string;
+  diagramDescription?: string;
+  isDiagramQuestion?: boolean;
+  topicCard?: {
+    subject?: string;
+    chapter?: string;
+    knowledgePoints?: string[];
+    difficulty?: string;
+  };
+  choiceAnswer?: {
+    finalAnswer?: string;
+    correctOption?: string;
+    correctContent?: string;
     reason?: string;
+    commonMistake?: string;
+    commonTrap?: string;
+  } | null;
+  conceptCard?: {
+    oneSentence?: string;
+    formulaMeaning?: string;
+    examFocus?: string;
+    commonMistakes?: string[];
+  };
+  solutionSteps?: Array<{
+    name?: string;
+    content?: string;
+  }>;
+  errorDiagnosis?: {
+    tags?: string[];
+    reason?: string;
+    correctUnderstanding?: string;
+    fixMethod?: string;
   };
   reviewAdvice?: {
+    weakPoint?: string;
     parentSummary?: string;
     nextStep?: string;
     trainingDirection?: string;
@@ -43,10 +75,7 @@ export default function ReportVoiceControls() {
     };
   }, []);
 
-  const parentSummary = useMemo(() => cleanSpeechText(report?.reviewAdvice?.parentSummary || report?.reviewAdvice?.nextStep || ""), [report]);
-  const mistakeAnalysis = useMemo(() => cleanSpeechText(report?.errorDiagnosis?.reason || ""), [report]);
-  const trainingSuggestion = useMemo(() => cleanSpeechText(report?.reviewAdvice?.trainingDirection || ""), [report]);
-  const speechText = useMemo(() => [parentSummary, mistakeAnalysis, trainingSuggestion].filter(Boolean).join("。"), [parentSummary, mistakeAnalysis, trainingSuggestion]);
+  const speechText = useMemo(() => buildCoreSpeechText(report), [report]);
 
   if (pathname !== "/report") return null;
 
@@ -215,6 +244,62 @@ function stopSpeaking() {
   }
 }
 
+function buildCoreSpeechText(report: StoredReport | null) {
+  if (!report) return "";
+
+  const choiceAnswer = report.choiceAnswer?.finalAnswer || report.choiceAnswer?.correctOption || "";
+  const knowledgePoints = report.topicCard?.knowledgePoints?.slice(0, 4).join("、") || "";
+  const mistakeTags = report.errorDiagnosis?.tags?.slice(0, 3).join("、") || "";
+  const solutionSteps = report.solutionSteps
+    ?.slice(0, 4)
+    .map((step, index) => `${index + 1}，${step.name || "关键步骤"}：${step.content || ""}`) || [];
+
+  const segments = [
+    "这份诊断报告的重点如下。",
+    report.reviewAdvice?.parentSummary ? `家长摘要：${report.reviewAdvice.parentSummary}` : "",
+    report.topicCard?.subject || report.grade || knowledgePoints
+      ? `本题定位：${[report.grade, report.topicCard?.subject, report.topicCard?.chapter].filter(Boolean).join("，")}${knowledgePoints ? `，核心知识点是${knowledgePoints}` : ""}。`
+      : "",
+    choiceAnswer && choiceAnswer !== "不确定" ? `本题参考答案是${choiceAnswer}。${report.choiceAnswer?.correctContent || ""}` : "",
+    report.isDiagramQuestion && (report.diagramUnderstanding || report.diagramDescription)
+      ? `图形信息：${limitText(report.diagramUnderstanding || report.diagramDescription || "", 130)}`
+      : "",
+    mistakeTags ? `主要错因是${mistakeTags}。` : "",
+    report.errorDiagnosis?.reason ? `为什么会错：${report.errorDiagnosis.reason}` : "",
+    report.errorDiagnosis?.correctUnderstanding ? `正确理解：${report.errorDiagnosis.correctUnderstanding}` : "",
+    solutionSteps.length ? `解题思路：${solutionSteps.join("。")}` : "",
+    report.errorDiagnosis?.fixMethod ? `下次避免：${report.errorDiagnosis.fixMethod}` : "",
+    report.choiceAnswer?.commonMistake || report.choiceAnswer?.commonTrap
+      ? `易错提醒：${report.choiceAnswer.commonMistake || report.choiceAnswer.commonTrap}`
+      : "",
+    report.conceptCard?.examFocus ? `考试重点：${report.conceptCard.examFocus}` : "",
+    report.reviewAdvice?.trainingDirection ? `训练方向：${report.reviewAdvice.trainingDirection}` : "",
+    report.reviewAdvice?.nextStep ? `下一步建议：${report.reviewAdvice.nextStep}` : ""
+  ];
+
+  return dedupeSentences(segments.map(cleanSpeechText).filter(Boolean)).join("。");
+}
+
+function dedupeSentences(segments: string[]) {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const segment of segments) {
+    const normalized = segment.replace(/[，。；：\s]/g, "").slice(0, 42);
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    result.push(limitText(segment, 180));
+  }
+
+  return result.slice(0, 11);
+}
+
+function limitText(value: string, maxLength: number) {
+  const text = cleanSpeechText(value);
+  if (text.length <= maxLength) return text;
+  return `${text.slice(0, maxLength)}。`;
+}
+
 function cleanSpeechText(value: string) {
   return value
     .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, "$1 分之 $2")
@@ -226,5 +311,7 @@ function cleanSpeechText(value: string) {
     .replace(/[|｜]/g, "，")
     .replace(/\s+/g, " ")
     .replace(/[•·]/g, "，")
+    .replace(/。{2,}/g, "。")
+    .replace(/，{2,}/g, "，")
     .trim();
 }
