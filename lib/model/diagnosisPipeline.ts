@@ -82,12 +82,31 @@ export async function runDiagnosisPipeline(
   console.info("[Diagnosis Pipeline] parentTrainingReportStatus:", parentResult.status);
 
   const mergeStartedAt = Date.now();
-  let studentModule = studentResult.status === "fulfilled"
-    ? normalizeStudentModule(parseJsonObject<Record<string, unknown>>(studentResult.value), input, core)
-    : buildStudentFallback(input, core);
-  let parentModule = parentResult.status === "fulfilled"
-    ? normalizeParentModule(parseJsonObject<Record<string, unknown>>(parentResult.value), core)
-    : buildParentFallback(core);
+  let studentModule = buildStudentFallback(input, core);
+  let parentModule = buildParentFallback(core);
+
+  if (studentResult.status === "fulfilled") {
+    try {
+      studentModule = normalizeStudentModule(
+        parseJsonObject<Record<string, unknown>>(studentResult.value),
+        input,
+        core
+      );
+    } catch (error) {
+      console.warn("[Diagnosis Pipeline] student module parse failed; using core fallback", error);
+    }
+  }
+
+  if (parentResult.status === "fulfilled") {
+    try {
+      parentModule = normalizeParentModule(
+        parseJsonObject<Record<string, unknown>>(parentResult.value),
+        core
+      );
+    } catch (error) {
+      console.warn("[Diagnosis Pipeline] parent module parse failed; using core fallback", error);
+    }
+  }
 
   if (containsConflictingAnswer(studentModule, core)) {
     console.warn("[Diagnosis Pipeline] student module answer conflict; using core fallback");
@@ -253,7 +272,14 @@ function normalizeDiagnosisCore(raw: Record<string, unknown>, input: DiagnosisIn
   const derivedAnswer = deriveChoiceAnswer(optionJudgements, stemRequirement, questionType);
   const isChoice = questionType === "single_choice" || questionType === "multiple_choice";
   const finalAnswer = isChoice ? chooseValidatedChoiceAnswer(rawFinalAnswer, derivedAnswer, optionJudgements, stemRequirement) : rawFinalAnswer;
-  const finalAnswerText = readString(raw, "final_answer_text", "finalAnswerText") || finalAnswer;
+  const answerWasCorrected = Boolean(isChoice && rawFinalAnswer && finalAnswer && rawFinalAnswer !== finalAnswer);
+  const selectedAnswerReason = normalizeAnswerLetters(finalAnswer)
+    .map((option) => optionJudgements[option].reason)
+    .filter(Boolean)
+    .join("；");
+  const finalAnswerText = answerWasCorrected
+    ? selectedAnswerReason || finalAnswer
+    : readString(raw, "final_answer_text", "finalAnswerText") || selectedAnswerReason || finalAnswer;
   const allowedTags = getMistakeTagOptions(input.subject, Boolean(input.isDiagramQuestion));
   const mistakeTypes = normalizeStringArray(readValue(raw, "mistake_types", "mistakeTypes"))
     .filter((tag) => allowedTags.includes(tag as never))
@@ -264,6 +290,10 @@ function normalizeDiagnosisCore(raw: Record<string, unknown>, input: DiagnosisIn
     finalAnswer !== "不确定" &&
     choiceAnswerMatchesJudgements(finalAnswer, optionJudgements, stemRequirement)
   );
+
+  if (rawConsistency === "inconsistent" && consistent) {
+    console.info("[Diagnosis Pipeline] local validation resolved model inconsistency");
+  }
 
   if (isChoice && rawFinalAnswer && derivedAnswer && rawFinalAnswer !== derivedAnswer) {
     console.warn("[Diagnosis Pipeline] core final answer corrected from option judgements:", rawFinalAnswer, "->", derivedAnswer);
@@ -280,7 +310,7 @@ function normalizeDiagnosisCore(raw: Record<string, unknown>, input: DiagnosisIn
     knowledgePoints: knowledgePoints.length ? knowledgePoints : ["本题核心知识点"],
     mistakeTypes: mistakeTypes.length ? mistakeTypes : [input.subject === "chemistry" ? "概念混淆" : "概念理解问题"],
     commonMistake: readString(raw, "common_mistake", "commonMistake") || "容易忽略题干条件和适用范围。",
-    consistencyStatus: consistent && rawConsistency !== "inconsistent" ? "consistent" : "inconsistent"
+    consistencyStatus: consistent ? "consistent" : "inconsistent"
   };
 }
 
