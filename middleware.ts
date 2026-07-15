@@ -1,48 +1,50 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { AUTH_COOKIE_NAME, PROTECTED_API_PREFIXES, PROTECTED_PAGE_PATHS } from "@/lib/auth/constants";
+import { AUTH_COOKIE_NAME, LEGACY_AUTH_COOKIE_NAME, PREVIOUS_AUTH_COOKIE_NAME, PROTECTED_API_PREFIXES, PROTECTED_PAGE_PATHS } from "@/lib/auth/constants";
+import { verifyAuthToken } from "@/lib/auth/session";
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const protectedPage = isProtectedPage(pathname);
   const protectedApi = PROTECTED_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
-  const hasSessionCookie = Boolean(request.cookies.get(AUTH_COOKIE_NAME)?.value);
+  const session = verifyAuthToken(request.cookies.get(AUTH_COOKIE_NAME)?.value);
+  const hasStaleCookie = Boolean(request.cookies.get(PREVIOUS_AUTH_COOKIE_NAME)?.value || request.cookies.get(LEGACY_AUTH_COOKIE_NAME)?.value);
 
   if (pathname === "/access") {
-    if (hasSessionCookie) {
+    if (session) {
       console.info("[Auth] middleware auth passed: access page already authorized");
       const url = request.nextUrl.clone();
       const next = url.searchParams.get("next");
       url.pathname = isSafeNextPath(next) ? next as string : "/analysis";
       url.search = "";
-      return NextResponse.redirect(url);
+      return withStaleCookieRemoval(NextResponse.redirect(url));
     }
 
-    console.info("[Auth] middleware access page allowed: no session");
-    return NextResponse.next();
+    console.info("[Auth] middleware access page allowed: no valid session");
+    return withStaleCookieRemoval(NextResponse.next());
   }
 
   if (!protectedPage && !protectedApi) {
-    return NextResponse.next();
+    return hasStaleCookie ? withStaleCookieRemoval(NextResponse.next()) : NextResponse.next();
   }
 
-  if (hasSessionCookie) {
+  if (session) {
     console.info("[Auth] middleware auth passed");
-    return NextResponse.next();
+    return withStaleCookieRemoval(NextResponse.next());
   }
 
-  console.info("[Auth] middleware auth failed reason: missing access cookie");
+  console.info("[Auth] middleware auth failed reason: missing or invalid access token");
 
   if (protectedApi) {
-    return NextResponse.json(
+    return withStaleCookieRemoval(NextResponse.json(
       { success: false, message: "请先填写手机号、学生信息和体验码，通过验证后再使用。", errorType: "auth_required" },
       { status: 401 }
-    );
+    ));
   }
 
   const url = request.nextUrl.clone();
   url.pathname = "/access";
   url.searchParams.set("next", pathname);
-  return NextResponse.redirect(url);
+  return withStaleCookieRemoval(NextResponse.redirect(url));
 }
 
 function isProtectedPage(pathname: string) {
@@ -51,6 +53,20 @@ function isProtectedPage(pathname: string) {
 
 function isSafeNextPath(next: string | null) {
   return Boolean(next && next.startsWith("/") && !next.startsWith("//") && next !== "/access");
+}
+
+function withStaleCookieRemoval(response: NextResponse) {
+  for (const name of [PREVIOUS_AUTH_COOKIE_NAME, LEGACY_AUTH_COOKIE_NAME]) {
+    response.cookies.set(name, "", {
+      httpOnly: true,
+      maxAge: 0,
+      path: "/",
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production"
+    });
+  }
+
+  return response;
 }
 
 export const config = {
