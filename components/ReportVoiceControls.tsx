@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 
-type VoiceTarget = "parent" | "mistake" | null;
+type VoiceTarget = "summary" | null;
 
 type StoredReport = {
   errorDiagnosis?: {
@@ -21,6 +21,7 @@ export default function ReportVoiceControls() {
   const [report, setReport] = useState<StoredReport | null>(null);
   const [activeTarget, setActiveTarget] = useState<VoiceTarget>(null);
   const [status, setStatus] = useState("");
+  const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (pathname !== "/report") return;
@@ -34,24 +35,46 @@ export default function ReportVoiceControls() {
   }, [pathname]);
 
   useEffect(() => {
-    return () => stopSpeaking();
+    return () => {
+      stopSpeaking();
+      if (statusTimerRef.current) {
+        clearTimeout(statusTimerRef.current);
+      }
+    };
   }, []);
 
   const parentSummary = useMemo(() => cleanSpeechText(report?.reviewAdvice?.parentSummary || report?.reviewAdvice?.nextStep || ""), [report]);
   const mistakeAnalysis = useMemo(() => cleanSpeechText(report?.errorDiagnosis?.reason || ""), [report]);
   const trainingSuggestion = useMemo(() => cleanSpeechText(report?.reviewAdvice?.trainingDirection || ""), [report]);
+  const speechText = useMemo(() => [parentSummary, mistakeAnalysis, trainingSuggestion].filter(Boolean).join("。"), [parentSummary, mistakeAnalysis, trainingSuggestion]);
 
   if (pathname !== "/report") return null;
 
-  function playText(target: Exclude<VoiceTarget, null>, text: string) {
-    if (!supportsVoice()) {
-      setStatus("当前浏览器暂不支持语音播报，请换用手机浏览器打开。");
+  function showStatus(message: string, keep = false) {
+    if (statusTimerRef.current) {
+      clearTimeout(statusTimerRef.current);
+    }
+    setStatus(message);
+    if (!keep) {
+      statusTimerRef.current = setTimeout(() => setStatus(""), 2200);
+    }
+  }
+
+  function handleToggle() {
+    if (activeTarget) {
+      stopSpeaking();
+      setActiveTarget(null);
+      showStatus("已关闭语音播报");
       return;
     }
 
-    const speechText = target === "parent" ? [text, trainingSuggestion].filter(Boolean).join("。") : text;
+    if (!supportsVoice()) {
+      showStatus("当前浏览器暂不支持语音播报，请换用手机浏览器打开。", true);
+      return;
+    }
+
     if (!speechText.trim()) {
-      setStatus("当前报告暂无可播报内容。");
+      showStatus("当前报告暂无可播报内容。", true);
       return;
     }
 
@@ -61,104 +84,124 @@ export default function ReportVoiceControls() {
     utterance.lang = "zh-CN";
     utterance.rate = 0.92;
     utterance.pitch = 1;
-    utterance.onend = () => setActiveTarget(null);
+    utterance.onend = () => {
+      setActiveTarget(null);
+      showStatus("语音播报已结束");
+    };
     utterance.onerror = () => {
       setActiveTarget(null);
-      setStatus("如果无法播放，请复制链接到手机浏览器中打开。");
+      showStatus("如果无法播放，请复制链接到手机浏览器中打开。", true);
     };
 
-    setActiveTarget(target);
-    setStatus("正在播放");
+    setActiveTarget("summary");
+    showStatus("正在语音播报重点", true);
     window.speechSynthesis.speak(utterance);
   }
 
-  function handleStop() {
-    stopSpeaking();
-    setActiveTarget(null);
-    setStatus("已停止播放。");
-  }
+  const isPlaying = Boolean(activeTarget);
 
   return (
-    <section className="lh-card lh-voice-card" data-export-exclude="true">
-      <div className="lh-voice-copy">
-        <strong>语音播报</strong>
-        <p>适合老师或家长快速听重点。</p>
-      </div>
-      <div className="lh-voice-actions">
-        <button className="lh-outline-button small" onClick={() => playText("parent", parentSummary)} type="button">
-          {activeTarget === "parent" ? "正在播放" : "听家长摘要"}
-        </button>
-        <button className="lh-outline-button small" onClick={() => playText("mistake", mistakeAnalysis)} type="button">
-          {activeTarget === "mistake" ? "正在播放" : "听错因分析"}
-        </button>
-        <button className="lh-outline-button small muted" onClick={handleStop} type="button">停止播放</button>
-      </div>
-      <p className="lh-voice-status">{status || "如果无法播放，请复制链接到手机浏览器中打开。"}</p>
+    <div className="lh-voice-inline" data-export-exclude="true">
+      <button
+        aria-label={isPlaying ? "关闭语音播报" : "开启语音播报"}
+        className={isPlaying ? "lh-voice-icon-button active" : "lh-voice-icon-button"}
+        onClick={handleToggle}
+        title={isPlaying ? "关闭语音播报" : "开启语音播报"}
+        type="button"
+      >
+        <SpeakerIcon muted={!isPlaying} />
+      </button>
+      {status ? <span className="lh-voice-toast">{status}</span> : null}
       <style jsx global>{`
-        .lh-voice-card {
+        .lh-voice-inline {
           align-items: center;
-          display: flex;
-          gap: 14px;
-          justify-content: space-between;
-          margin-bottom: 16px;
-          padding: 16px 18px;
+          display: inline-flex;
+          position: relative;
         }
-        .lh-voice-copy strong {
-          color: #0f172a;
-          display: block;
-          font-size: 18px;
-          font-weight: 950;
-          margin-bottom: 4px;
+        .lh-voice-icon-button {
+          align-items: center;
+          background: transparent;
+          border-radius: 999px;
+          color: #334155;
+          cursor: pointer;
+          display: inline-flex;
+          height: 30px;
+          justify-content: center;
+          padding: 0;
+          transition: background 0.16s ease, color 0.16s ease, transform 0.16s ease;
+          width: 30px;
         }
-        .lh-voice-copy p,
-        .lh-voice-status {
-          color: #64748b;
+        .lh-voice-icon-button:hover,
+        .lh-voice-icon-button.active {
+          background: #eef6ff;
+          color: var(--brand-color, #2563eb);
+        }
+        .lh-voice-icon-button:active {
+          transform: scale(0.94);
+        }
+        .lh-voice-icon-button svg {
+          height: 20px;
+          width: 20px;
+        }
+        .lh-voice-toast {
+          background: rgba(15, 23, 42, 0.92);
+          border-radius: 8px;
+          box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+          color: #fff;
           font-size: 13px;
-          line-height: 1.5;
-          margin: 0;
+          font-weight: 800;
+          left: 50%;
+          line-height: 1.35;
+          max-width: min(260px, calc(100vw - 28px));
+          padding: 9px 12px;
+          position: absolute;
+          text-align: center;
+          top: calc(100% + 10px);
+          transform: translateX(-50%);
+          white-space: nowrap;
+          z-index: 40;
         }
-        .lh-voice-actions {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 8px;
-          justify-content: flex-end;
+        .lh-voice-toast::before {
+          border-bottom: 6px solid rgba(15, 23, 42, 0.92);
+          border-left: 6px solid transparent;
+          border-right: 6px solid transparent;
+          content: "";
+          left: 50%;
+          position: absolute;
+          top: -6px;
+          transform: translateX(-50%);
         }
-        .lh-voice-actions .lh-outline-button {
-          background: #f8fafc;
-          border: 1px solid #dbe7f5;
-          box-shadow: none;
-          color: #1d4ed8;
-          margin: 0;
-          min-height: 36px;
-          padding: 0 12px;
-        }
-        .lh-voice-actions .lh-outline-button.muted {
-          color: #475569;
-        }
-        .lh-voice-status {
-          flex-basis: 100%;
-          text-align: right;
-        }
-        @media (max-width: 640px) {
-          .lh-voice-card {
-            align-items: stretch;
-            flex-direction: column;
+        @media (max-width: 420px) {
+          .lh-voice-icon-button {
+            height: 28px;
+            width: 28px;
           }
-          .lh-voice-actions {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-          }
-          .lh-voice-actions .lh-outline-button {
-            font-size: 13px;
-            padding: 0 6px;
-            white-space: nowrap;
-          }
-          .lh-voice-status {
-            text-align: left;
+          .lh-voice-icon-button svg {
+            height: 19px;
+            width: 19px;
           }
         }
       `}</style>
-    </section>
+    </div>
+  );
+}
+
+function SpeakerIcon({ muted }: { muted: boolean }) {
+  return (
+    <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+      <path d="M4 9.5v5h4l5 4v-13l-5 4H4Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
+      {muted ? (
+        <>
+          <path d="m18 9 3 3m0-3-3 3" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
+          <path d="M16.5 6.5 21 11" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" opacity="0.18" />
+        </>
+      ) : (
+        <>
+          <path d="M16.2 8.2a5 5 0 0 1 0 7.1" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
+          <path d="M18.8 5.6a8.8 8.8 0 0 1 0 12.8" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
+        </>
+      )}
+    </svg>
   );
 }
 
