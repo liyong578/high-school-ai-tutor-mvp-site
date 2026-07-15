@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { verifyAccessCode } from "@/lib/auth/accessStore";
-import { buildAuthCookie, buildLegacyAuthCookieRemoval, createAuthToken } from "@/lib/auth/session";
+import { buildAuthCookie, buildStaleAuthCookieRemovals, createAuthToken } from "@/lib/auth/session";
 
 export const runtime = "nodejs";
 
@@ -46,7 +46,9 @@ export async function POST(request: Request) {
     });
 
     response.headers.append("Set-Cookie", buildAuthCookie(token));
-    response.headers.append("Set-Cookie", buildLegacyAuthCookieRemoval());
+    for (const removalCookie of buildStaleAuthCookieRemovals()) {
+      response.headers.append("Set-Cookie", removalCookie);
+    }
     console.info("[Auth] verify-code success");
     console.info("[Auth] cookie set success");
     return response;
