@@ -18,6 +18,31 @@ export default function BrandHeader({ links = [], brandAddon }: BrandHeaderProps
 
   return (
     <header className="topbar" style={shellStyle}>
+      <style jsx global>{`
+        .brand-cluster {
+          align-items: center;
+          display: inline-flex;
+          gap: 6px;
+          min-width: 0;
+        }
+
+        .brand-addon {
+          align-items: center;
+          display: inline-flex;
+          flex: 0 0 auto;
+          margin-left: 2px;
+        }
+
+        @media (max-width: 420px) {
+          .brand-cluster {
+            gap: 4px;
+          }
+
+          .brand {
+            gap: 8px;
+          }
+        }
+      `}</style>
       <div className="topbar-inner">
         <div className="brand-cluster">
           <Link className="brand" href="/">
