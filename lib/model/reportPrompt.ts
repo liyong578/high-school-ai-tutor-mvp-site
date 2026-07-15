@@ -205,7 +205,7 @@ function buildMistakeTags(subject: DiagnosisInput["subject"], isDiagramQuestion:
   return getMistakeTagOptions(subject, isDiagramQuestion).join("、");
 }
 
-function getMistakeTagOptions(subject: Subject, isDiagramQuestion = false) {
+export function getMistakeTagOptions(subject: Subject, isDiagramQuestion = false) {
   const base = subject === "chemistry" ? [...CHEMISTRY_MISTAKE_TAGS] : [...PHYSICS_MISTAKE_TAGS];
   return isDiagramQuestion ? [...base, ...DIAGRAM_MISTAKE_TAGS] : base;
 }
