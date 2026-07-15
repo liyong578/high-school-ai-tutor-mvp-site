@@ -58,9 +58,36 @@ globalThis.__lianhuiDiagnosisHealthState = diagnosisHealthState;
 export const bestOpenApiProvider: ModelProvider = {
   name: "bestopenapi",
   async diagnose(input) {
-    return runDiagnosisPipeline(input, runRoutedDiagnosisTask);
+    try {
+      return await runDiagnosisPipeline(input, runRoutedDiagnosisTask);
+    } catch (error) {
+      console.error("[Diagnosis Pipeline] structured pipeline failed; using legacy report fallback:", error);
+      return runLegacyDiagnosis(input);
+    }
   }
 };
+
+async function runLegacyDiagnosis(input: DiagnosisInput): Promise<StudyReport> {
+  const startedAt = Date.now();
+  const task: DiagnosisTaskSpec = {
+    name: "legacy_report",
+    systemPrompt: buildDiagnosisSystemPrompt(input),
+    userPrompt: buildDiagnosisUserPrompt(input),
+    maxTokens: 4200,
+    timeoutMs: 35000,
+    retries: 2
+  };
+  const content = await runRoutedDiagnosisTask(task);
+  const parseStartedAt = Date.now();
+  const report = await parseReportFromText(content, input, async (rawText, localError) => {
+    console.warn("[BestOpenAPI] legacy local JSON recovery failed:", localError.message);
+    return repairReportJsonWithModel({ config: buildPrimaryConfig(), rawText });
+  });
+
+  console.info("[Diagnosis Pipeline] legacyReportParseMs:", Date.now() - parseStartedAt);
+  console.info("[Diagnosis Pipeline] legacyFallbackTotalMs:", Date.now() - startedAt);
+  return normalizeReport(report, { isDiagramQuestion: Boolean(input.isDiagramQuestion) });
+}
 
 async function runRoutedDiagnosisTask(task: DiagnosisTaskSpec) {
   const startedAt = Date.now();
