@@ -47,10 +47,20 @@ export function buildAuthCookie(token: string) {
   return parts.join("; ");
 }
 
-export function buildLegacyAuthCookieRemoval() {
-  return [PREVIOUS_AUTH_COOKIE_NAME, LEGACY_AUTH_COOKIE_NAME]
-    .map((name) => `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`)
-    .join(", ");
+export function buildStaleAuthCookieRemovals() {
+  const secure = process.env.NODE_ENV === "production";
+  return [PREVIOUS_AUTH_COOKIE_NAME, LEGACY_AUTH_COOKIE_NAME].map((name) => {
+    const parts = [
+      `${name}=`,
+      "Path=/",
+      "HttpOnly",
+      "SameSite=Lax",
+      "Max-Age=0"
+    ];
+
+    if (secure) parts.push("Secure");
+    return parts.join("; ");
+  });
 }
 
 function readCookie(cookieHeader: string, name: string) {
