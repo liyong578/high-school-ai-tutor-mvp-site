@@ -1,12 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { AUTH_COOKIE_NAME, LEGACY_AUTH_COOKIE_NAME, PREVIOUS_AUTH_COOKIE_NAME, PROTECTED_API_PREFIXES, PROTECTED_PAGE_PATHS } from "@/lib/auth/constants";
-import { verifyAuthToken } from "@/lib/auth/session";
+import { AUTH_COOKIE_NAME, LEGACY_AUTH_COOKIE_NAME, PREVIOUS_AUTH_COOKIE_NAME, PROTECTED_API_PREFIXES, PROTECTED_PAGE_PATHS, SESSION_MAX_AGE_SECONDS } from "@/lib/auth/constants";
+
+type MiddlewareSession = {
+  phone?: string;
+  code?: string;
+  studentName?: string;
+  issuedAt?: number;
+};
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const protectedPage = isProtectedPage(pathname);
   const protectedApi = PROTECTED_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
-  const session = verifyAuthToken(request.cookies.get(AUTH_COOKIE_NAME)?.value);
+  const session = readMiddlewareSession(request.cookies.get(AUTH_COOKIE_NAME)?.value);
   const hasStaleCookie = Boolean(request.cookies.get(PREVIOUS_AUTH_COOKIE_NAME)?.value || request.cookies.get(LEGACY_AUTH_COOKIE_NAME)?.value);
 
   if (pathname === "/access") {
@@ -53,6 +59,34 @@ function isProtectedPage(pathname: string) {
 
 function isSafeNextPath(next: string | null) {
   return Boolean(next && next.startsWith("/") && !next.startsWith("//") && next !== "/access");
+}
+
+function readMiddlewareSession(token?: string | null) {
+  if (!token) return null;
+
+  const [payload] = token.split(".");
+  if (!payload) return null;
+
+  try {
+    const session = JSON.parse(base64UrlDecode(payload)) as MiddlewareSession;
+    if (!session.phone || !session.code || !session.studentName) return null;
+    if (isSessionExpired(session)) return null;
+    return session;
+  } catch {
+    return null;
+  }
+}
+
+function base64UrlDecode(value: string) {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
+  return atob(padded);
+}
+
+function isSessionExpired(session: MiddlewareSession) {
+  const issuedAt = Number(session.issuedAt || 0);
+  if (!Number.isFinite(issuedAt) || issuedAt <= 0) return true;
+  return Date.now() - issuedAt > SESSION_MAX_AGE_SECONDS * 1000;
 }
 
 function withStaleCookieRemoval(response: NextResponse) {
