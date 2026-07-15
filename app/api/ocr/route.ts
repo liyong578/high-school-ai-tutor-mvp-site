@@ -9,41 +9,28 @@ const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const SUPPORTED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const OCR_FAILURE_MESSAGE = "图片识别失败，请重新上传清晰图片，或手动输入题目文字。";
 const DIAGRAM_FALLBACK_TEXT = "图形信息较复杂，建议结合原图查看。";
-const DIAGRAM_SYSTEM_PROMPT = `你是一个高中物理和化学图形题识别助手。
-你的任务不是解题，而是补充识别图片中的图形、坐标图、曲线图、电路图、实验装置图、几何图或选项图。
-请保留题干文字，重点描述图形信息。
-如果是 A/B/C/D 图像选项，请逐项描述坐标轴含义、曲线趋势、起点终点、平台段、上升下降关系。
-不要直接给答案。
-不要进行解题。
-不要生成诊断报告。
-如果图形细节看不清或不确定，必须明确输出：“图形信息较复杂，建议结合原图查看。”`;
-const DIAGRAM_USER_PROMPT = `请补充识别这张高中物理/化学题图片中的图形信息。
-要求：
-1. 保留题干文字。
-2. 描述图形选项，不要求重新画图。
-3. 对 A/B/C/D 图像选项逐项描述趋势。
-4. 对坐标轴含义、曲线变化趋势、实验装置、电路结构、受力方向、角度、连接关系或反应流程进行文字描述。
-5. 不要直接解题，不要给答案，不要生成诊断报告。
-6. 不确定时不要编造，直接写“图形信息较复杂，建议结合原图查看。”
+const DIAGRAM_SYSTEM_PROMPT = `你是高中物理和化学图形信息理解助手。
+你只负责理解图片中的图形、图表、坐标轴、受力方向、电路连接、实验装置或反应流程。
+不要重复抄写题干，不要解题，不要判断答案，不要生成诊断报告。
+只描述图中明确可见且对解题有用的信息，内容控制在 300 字以内。
+如果关键细节看不清或无法确定，只输出：“图形信息较复杂，建议结合原图查看。”`;
+const DIAGRAM_USER_PROMPT = `请只补充这张题目图片中的图形信息，不要重复题干文字。
 
-请按格式输出：
-题目：
-……
+请简短输出：
+图中对象：……
+关键关系：……
+与题干关系：……
+解题关键图形信息：……
 
-图形信息：
-A：……
-B：……
-C：……
-D：……
-
-看不清内容：
-无 / ……`;
+如果图形模糊、复杂或无法可靠判断，只输出：“图形信息较复杂，建议结合原图查看。”`;
 
 type OcrLikeResult = Awaited<ReturnType<typeof recognizeQuestionImage>>;
 
 export async function POST(request: Request) {
   const requestStartedAt = Date.now();
+  const requestId = createRequestId();
   console.info("[OCR] request received");
+  console.info("[OCR] requestId:", requestId);
 
   const session = getAuthSessionFromRequest(request);
   if (!session) {
@@ -55,14 +42,21 @@ export async function POST(request: Request) {
 
   try {
     const formData = await request.formData();
+    const imageUploadMs = Date.now() - requestStartedAt;
     const file = formData.get("image");
     const recognitionMode = String(formData.get("recognitionMode") || "auto");
+    const imageCompressionMs = toNonNegativeNumber(formData.get("imageCompressionMs"));
+    const originalImageBytes = toNonNegativeNumber(formData.get("originalImageBytes"));
     const forceVision = recognitionMode === "vision";
     const enhanceTriggered = recognitionMode === "enhance";
     const hasImage = file instanceof File;
 
     console.info("[OCR] image received:", hasImage ? "yes" : "no");
     console.info("[OCR] recognitionMode:", recognitionMode);
+    console.info("[OCR Performance] requestId:", requestId);
+    console.info("[OCR Performance] imageUploadMs:", imageUploadMs);
+    console.info("[OCR Performance] imageCompressionMs:", imageCompressionMs);
+    console.info("[OCR Performance] originalImageBytes:", originalImageBytes);
 
     if (!hasImage) {
       console.info("[OCR] final failed: no image file received");
@@ -108,15 +102,35 @@ export async function POST(request: Request) {
     const imageDataUrl = `data:${file.type};base64,${bytes.toString("base64")}`;
     console.info("[OCR] base64 data url length:", imageDataUrl.length);
 
-    const result: OcrLikeResult = enhanceTriggered
-      ? await enhanceDiagramImage(imageDataUrl, requestStartedAt)
-      : await recognizeQuestionImage(
-        { imageDataUrl, mimeType: file.type, imageByteSize: file.size },
-        { forceVision }
-      );
+    const recognitionInput = { imageDataUrl, mimeType: file.type, imageByteSize: file.size };
+    let result: OcrLikeResult;
+    let diagramDescription = "";
+    let diagramPrimaryMs = 0;
+    let diagramFallbackMs = 0;
+    let diagramTotalMs = 0;
+
+    if (enhanceTriggered) {
+      const parallelStartedAt = Date.now();
+      const [textResult, diagramResult] = await Promise.all([
+        recognizeQuestionImage(recognitionInput, { allowVisionFallback: false }),
+        understandDiagramImage(imageDataUrl)
+      ]);
+      result = textResult;
+      diagramDescription = normalizeDiagramUnderstanding(diagramResult.text);
+      diagramPrimaryMs = diagramResult.primaryDurationMs;
+      diagramFallbackMs = diagramResult.fallbackDurationMs;
+      diagramTotalMs = diagramResult.qwenVlDurationMs;
+
+      console.info("[OCR Performance] diagramParallelMs:", Date.now() - parallelStartedAt);
+      console.info("[OCR Performance] diagramPrimaryMs:", diagramPrimaryMs);
+      console.info("[OCR Performance] diagramFallbackMs:", diagramFallbackMs);
+      console.info("[OCR Performance] diagramTotalMs:", diagramTotalMs);
+    } else {
+      result = await recognizeQuestionImage(recognitionInput, { forceVision });
+      diagramDescription = extractDiagramDescription(result.extractedText || "");
+    }
 
     const totalDurationMs = Date.now() - requestStartedAt;
-    const diagramDescription = extractDiagramDescription(result.extractedText || "");
     const hasDiagramSuspected = recognitionMode === "auto" ? shouldSuggestDiagramEnhancement(result.extractedText || "") : false;
     const enhancedText = enhanceTriggered ? result.extractedText : undefined;
 
@@ -133,6 +147,10 @@ export async function POST(request: Request) {
     console.info(`[OCR] diagramDescriptionLength=${diagramDescription.length}`);
     console.info(`[OCR] enhanceDurationMs=${enhanceTriggered ? totalDurationMs : 0}`);
     console.info(`[OCR] totalDurationMs=${totalDurationMs}`);
+    console.info("[OCR Performance] requestId:", requestId);
+    console.info("[OCR Performance] recognitionMs:", result.durationMs || totalDurationMs);
+    console.info("[OCR Performance] uploadedImageBytes:", file.size);
+    console.info("[OCR Performance] requestTotalMs:", totalDurationMs);
 
     if (!result.success) {
       console.info("[OCR] final failed:", result.errorType || result.message || "unknown");
@@ -167,6 +185,7 @@ export async function POST(request: Request) {
       extractedText: result.extractedText,
       enhancedText,
       diagramDescription: diagramDescription || (enhanceTriggered ? DIAGRAM_FALLBACK_TEXT : ""),
+      diagramUnderstanding: diagramDescription || (enhanceTriggered ? DIAGRAM_FALLBACK_TEXT : ""),
       hasDiagramSuspected,
       userMessage: enhanceTriggered ? "图形内容已补充，请检查是否完整。" : undefined,
       subjectGuess: result.subjectGuess || "unknown",
@@ -182,6 +201,8 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("[OCR] final failed:", error instanceof Error ? error.message : String(error));
+    console.info("[OCR Performance] requestId:", requestId);
+    console.info("[OCR Performance] requestTotalMs:", Date.now() - requestStartedAt);
 
     return NextResponse.json(
       {
@@ -196,35 +217,26 @@ export async function POST(request: Request) {
   }
 }
 
-async function enhanceDiagramImage(imageDataUrl: string, startedAt: number): Promise<OcrLikeResult> {
+async function understandDiagramImage(imageDataUrl: string) {
   const qwenResult = await understandDiagramImageWithQwenVl({
     imageDataUrl,
     systemPrompt: DIAGRAM_SYSTEM_PROMPT,
-    userPrompt: DIAGRAM_USER_PROMPT,
-    startedAt
+    userPrompt: DIAGRAM_USER_PROMPT
   });
-  const extractedText = normalizeEnhanceText(qwenResult.text) || buildDiagramFallbackText();
 
-  console.info("[OCR Diagram] provider: qwen-vl");
-  console.info("[OCR Diagram] model:", qwenResult.model || "not configured");
-  console.info("[OCR Diagram] fallbackUsed:", qwenResult.fallbackUsed ? "true" : "false");
-  console.info("[OCR Diagram] fallbackReason:", qwenResult.fallbackReason || "none");
   console.info("[OCR Diagram] duration ms:", qwenResult.qwenVlDurationMs);
+  return qwenResult;
+}
 
-  return {
-    success: true,
-    extractedText,
-    subjectGuess: guessSubject(extractedText),
-    provider: "bestopenapi",
-    activeProvider: "bestopenapi",
-    model: qwenResult.model,
-    fallbackUsed: qwenResult.fallbackUsed,
-    fallbackReason: qwenResult.fallbackReason || (qwenResult.errorType ? "diagram_understanding_fallback" : "diagram_enhance"),
-    durationMs: Date.now() - startedAt,
-    bestopenapiDurationMs: qwenResult.qwenVlDurationMs,
-    quality: qwenResult.errorType ? "medium" : "good",
-    isGoodEnough: true
-  };
+function normalizeDiagramUnderstanding(text: string) {
+  const normalized = text
+    .replace(/^```(?:txt|text|markdown|json)?/i, "")
+    .replace(/```$/i, "")
+    .trim();
+
+  if (!normalized) return DIAGRAM_FALLBACK_TEXT;
+  if (normalized.includes(DIAGRAM_FALLBACK_TEXT)) return DIAGRAM_FALLBACK_TEXT;
+  return normalized.slice(0, 800);
 }
 
 function shouldSuggestDiagramEnhancement(text: string) {
@@ -291,4 +303,13 @@ function guessSubject(text: string) {
 
 function maskPhone(phone: string) {
   return phone.replace(/^(\d{3})\d{4}(\d{4})$/, "$1****$2");
+}
+
+function createRequestId() {
+  return `ocr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function toNonNegativeNumber(value: FormDataEntryValue | null) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed) : 0;
 }
