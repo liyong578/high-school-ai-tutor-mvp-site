@@ -200,7 +200,7 @@ async function consumeAccessCode(input: {
   });
 
   if (logError) {
-    throw new Error(`体验码使用记录写入失败：${logError.message}`);
+    console.warn("[Auth] access log write skipped", { message: logError.message });
   }
 }
 
@@ -228,7 +228,8 @@ async function getPhoneUsedCount(code: string, phone: string) {
     .eq("phone", phone);
 
   if (error) {
-    throw new Error(`手机号使用次数查询失败：${error.message}`);
+    console.warn("[Auth] phone usage count skipped", { message: error.message });
+    return 0;
   }
 
   return count || 0;
@@ -266,5 +267,5 @@ function normalizeCode(code: string) {
 }
 
 function isMissingQuotaTable(message: string) {
-  return /phone_quota_overrides|relation .* does not exist|schema cache/i.test(message);
+  return /phone_quota_overrides|relation .* does not exist|schema cache|could not find .* table/i.test(message);
 }
