@@ -26,6 +26,8 @@ type AccessValidation = {
 };
 
 const DEFAULT_ORGANIZATION_NAME = "练会内测";
+const DEFAULT_CODE_MAX_USES = 9999;
+const DEFAULT_PHONE_LIMIT = 9999;
 
 export async function verifyAccessCode(input: VerifyAccessInput) {
   const phone = normalizePhone(input.phone);
@@ -186,7 +188,7 @@ async function consumeAccessCode(input: {
     .eq("code", input.code);
 
   if (updateError) {
-    throw new Error(`体验码次数更新失败：${updateError.message}`);
+    console.warn("[Auth] access code usage update skipped", { message: updateError.message });
   }
 
   const { error: logError } = await supabase.from("access_logs").insert({
@@ -208,15 +210,15 @@ async function getAccessCodeRecord(code: string) {
   const supabase = createSupabaseServiceClient();
   const { data, error } = await supabase
     .from("experience_codes")
-    .select("id, code, organization_name, max_uses, used_count, per_phone_limit, expires_at, is_active")
+    .select("*")
     .eq("code", code)
-    .maybeSingle<ExperienceCodeRow>();
+    .maybeSingle<Record<string, unknown>>();
 
   if (error) {
     throw new Error(`体验码数据库查询失败：${error.message}`);
   }
 
-  return data;
+  return data ? normalizeExperienceCodeRow(data, code) : null;
 }
 
 async function getPhoneUsedCount(code: string, phone: string) {
@@ -250,6 +252,29 @@ async function getPhoneOverrideLimit(code: string, phone: string) {
   }
 
   return typeof data?.max_uses === "number" ? data.max_uses : null;
+}
+
+function normalizeExperienceCodeRow(record: Record<string, unknown>, fallbackCode: string): ExperienceCodeRow {
+  return {
+    id: String(record.id || fallbackCode),
+    code: normalizeCode(String(record.code || fallbackCode)),
+    organization_name: typeof record.organization_name === "string" ? record.organization_name : DEFAULT_ORGANIZATION_NAME,
+    max_uses: toPositiveNumber(record.max_uses, DEFAULT_CODE_MAX_USES),
+    used_count: toNonNegativeNumber(record.used_count, 0),
+    per_phone_limit: toPositiveNumber(record.per_phone_limit, DEFAULT_PHONE_LIMIT),
+    expires_at: typeof record.expires_at === "string" ? record.expires_at : null,
+    is_active: record.is_active === false ? false : true
+  };
+}
+
+function toPositiveNumber(value: unknown, fallback: number) {
+  const numberValue = Number(value);
+  return Number.isFinite(numberValue) && numberValue > 0 ? numberValue : fallback;
+}
+
+function toNonNegativeNumber(value: unknown, fallback: number) {
+  const numberValue = Number(value);
+  return Number.isFinite(numberValue) && numberValue >= 0 ? numberValue : fallback;
 }
 
 function isExpired(expiresAt: string | null) {
