@@ -9,6 +9,7 @@
 
 .studentHero,
 .intakeSection,
+.aiResultSection,
 .todaySection,
 .analysisSection,
 .painSection,
@@ -19,11 +20,9 @@
 }
 
 .studentHero {
-  align-items: stretch;
   display: grid;
   gap: 16px;
   grid-template-columns: minmax(0, 1fr) 280px;
-  overflow: hidden;
   padding: 22px;
 }
 
@@ -169,16 +168,14 @@
   color: #29384e;
 }
 
-.studentSwitch .studentActive {
+.studentSwitch .studentActive,
+.studentSwitch .studentActive strong {
   border-bottom-color: #1557b0;
   color: #1557b0;
 }
 
-.studentSwitch .studentActive strong {
-  color: #1557b0;
-}
-
 .intakeSection,
+.aiResultSection,
 .todaySection,
 .analysisSection,
 .painSection,
@@ -230,7 +227,8 @@
 
 .stepGrid,
 .dailyTaskGrid,
-.reportPreviewGrid {
+.reportPreviewGrid,
+.aiResultGrid {
   display: grid;
   gap: 12px;
 }
@@ -242,7 +240,9 @@
 .stepCard,
 .dailyTask,
 .subjectReport,
-.planPanel {
+.planPanel,
+.captureCard,
+.analysisCard {
   background: #f8fafc;
   border: 1px solid #e1e7ef;
   border-radius: 8px;
@@ -254,7 +254,8 @@
   gap: 8px;
 }
 
-.stepCard span {
+.stepCard span,
+.captureCard span {
   color: #1769aa;
   font-size: 12px;
   font-weight: 900;
@@ -262,16 +263,61 @@
 
 .stepCard strong,
 .subjectReport strong,
-.planPanel strong {
+.planPanel strong,
+.captureCard strong {
   font-size: 16px;
 }
 
 .stepCard p,
 .subjectReport p,
-.planPanel li {
+.planPanel li,
+.captureCard p,
+.parentActionGrid p {
   color: #556277;
   line-height: 1.6;
   margin: 0;
+}
+
+.aiResultGrid {
+  grid-template-columns: 260px minmax(0, 1fr);
+}
+
+.captureCard {
+  background: #10253f;
+  color: #fff;
+  display: grid;
+  gap: 10px;
+}
+
+.captureCard span,
+.captureCard p {
+  color: #d7e7f8;
+}
+
+.analysisCard {
+  display: grid;
+  gap: 0;
+  padding: 0;
+}
+
+.aiResultRow {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 120px minmax(0, 1fr);
+  padding: 12px 14px;
+}
+
+.aiResultRow + .aiResultRow {
+  border-top: 1px solid #e1e7ef;
+}
+
+.aiResultRow strong {
+  color: #26364d;
+}
+
+.aiResultRow span {
+  color: #4e5c70;
+  line-height: 1.55;
 }
 
 .dailyTaskGrid {
@@ -673,10 +719,6 @@
   width: 220px;
 }
 
-.reportActions button {
-  cursor: pointer;
-}
-
 .reportPaper {
   background: #fff;
   border: 1px solid #d8dfe8;
@@ -797,10 +839,26 @@
   font-style: normal;
 }
 
-.weeklySubjectCards {
+.weeklySubjectCards,
+.parentActionGrid {
   display: grid;
   gap: 10px;
   margin-top: 12px;
+}
+
+.parentActionGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.parentActionGrid div {
+  background: #f8fafc;
+  border: 1px solid #e1e7ef;
+  border-radius: 7px;
+  padding: 12px;
+}
+
+.parentActionGrid strong {
+  color: #26364d;
 }
 
 .reportQuestionList {
@@ -837,30 +895,6 @@
   padding: 4px 6px;
 }
 
-.subjectDistribution {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: 1fr 1fr;
-  margin-top: 12px;
-}
-
-.subjectDistribution div {
-  background: #f5f7fa;
-  border-left: 3px solid #1769aa;
-  display: grid;
-  gap: 3px;
-  padding: 12px;
-}
-
-.subjectDistribution div:last-child {
-  border-left-color: #247653;
-}
-
-.subjectDistribution span {
-  color: #657085;
-  font-size: 12px;
-}
-
 .reportFooter {
   color: #4e5c70;
   gap: 16px;
@@ -876,12 +910,9 @@
   .studentHero,
   .stepGrid,
   .dailyTaskGrid,
-  .reportPreviewGrid {
+  .reportPreviewGrid,
+  .aiResultGrid {
     grid-template-columns: 1fr;
-  }
-
-  .heroPanel {
-    min-height: 140px;
   }
 }
 
@@ -915,7 +946,8 @@
   }
 
   .painHeader,
-  .painRow {
+  .painRow,
+  .parentActionGrid {
     grid-template-columns: 1fr;
   }
 
@@ -1005,6 +1037,7 @@
   }
 
   .intakeSection,
+  .aiResultSection,
   .todaySection,
   .analysisSection,
   .painSection,
@@ -1012,7 +1045,8 @@
     padding: 12px;
   }
 
-  .filterBar {
+  .filterBar,
+  .aiResultRow {
     grid-template-columns: 1fr;
   }
 
