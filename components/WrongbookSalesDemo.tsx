@@ -15,6 +15,7 @@ import type {
 import styles from "@/components/wrongbook-sales-demo.module.css";
 
 const statuses: MasteryStatus[] = ["未掌握", "待复习", "已练会"];
+
 const visualLabels: Record<QuestionVisual, string> = {
   force: "力",
   circuit: "电",
@@ -23,6 +24,22 @@ const visualLabels: Record<QuestionVisual, string> = {
   reaction: "反",
   particle: "微"
 };
+
+const intakeSteps = [
+  { title: "拍照收录", copy: "各科错题拍一张即可进入错题库，不要求学生重新抄题。" },
+  { title: "AI 分析归类", copy: "自动提取学科、知识点、错因标签、题型和掌握状态。" },
+  { title: "定位错误入口", copy: "每道题保留当时想错的入口、正确判断入口和防错提醒。" },
+  { title: "生成解决计划", copy: "每天只推最该重做的 3 道题，并自动安排下次复习。" }
+];
+
+const painRows = [
+  ["没时间整理，拖到考试前", "降低记录成本", "拍照即收录，不要求抄题"],
+  ["看错题不是看答案，是看思路", "找到错误入口", "错因标签、错误思路、正确路径"],
+  ["每科很多本，不知道怎么看", "自动归类和筛选", "按科目、知识点、错因、掌握状态整理"],
+  ["周末统一收录本周错题", "固定复盘节奏", "每周错题清单和周复盘报告"],
+  ["纸质本空间有限、不方便翻", "随时检索与打印", "手机错题库、A4周报、考前清单"],
+  ["错题很多，复习不过来", "告诉学生先复习什么", "本周最该重做的 3-5 题" ]
+];
 
 function visualClass(visual: QuestionVisual, compact = false) {
   return [
@@ -59,22 +76,46 @@ function QuestionDialog({
         <span className={question.subject === "物理" ? styles.physics : styles.chemistry}>{question.subject}</span>
         <h3 id="diagnosis-title">{question.title}</h3>
         <div className={styles.dialogBlock}>
-          <strong>错题内容</strong>
-          <p>{question.excerpt}</p>
-        </div>
-        <div className={styles.dialogBlock}>
-          <strong>真正错在这里</strong>
+          <strong>我的错误入口</strong>
           <p>{question.diagnosis}</p>
         </div>
         <div className={styles.dialogBlock}>
-          <strong>重做时这样检查</strong>
+          <strong>正确判断入口</strong>
           <p>{question.correction}</p>
+        </div>
+        <div className={styles.dialogBlock}>
+          <strong>下次防错提醒</strong>
+          <p>看到“{question.knowledgePoint}”相关条件时，先停下来检查：{question.mistakeTypes.join("、")}。</p>
         </div>
         <div className={styles.dialogFooter}>
           <span className={statusClass(question.masteryStatus)}>{question.masteryStatus}</span>
-          <Link href={"/weekly-report/demo?studentId=" + question.studentId}>查看本周学习报告</Link>
+          <Link href={"/weekly-report/demo?studentId=" + question.studentId}>查看家长周复盘</Link>
         </div>
       </section>
+    </div>
+  );
+}
+
+function SubjectReport({
+  subject,
+  questions
+}: {
+  subject: "物理" | "化学";
+  questions: DemoWrongQuestion[];
+}) {
+  const subjectQuestions = questions.filter((item) => item.subject === subject);
+  const unresolved = subjectQuestions.filter((item) => item.masteryStatus !== "已练会");
+  const topKnowledge = unresolved[0]?.knowledgePoint || "暂无薄弱知识点";
+  const topMistake = unresolved[0]?.mistakeTypes[0] || "暂无高频错因";
+
+  return (
+    <div className={styles.subjectReport}>
+      <div>
+        <span className={subject === "物理" ? styles.physics : styles.chemistry}>{subject}</span>
+        <strong>{subjectQuestions.length} 道错题</strong>
+      </div>
+      <p>主要卡在：{topKnowledge}</p>
+      <small>优先解决：{topMistake}</small>
     </div>
   );
 }
@@ -89,6 +130,7 @@ export function WrongBookDemo() {
     knowledgePoint: "全部"
   });
   const [selected, setSelected] = useState<DemoWrongQuestion | null>(null);
+
   const student = students.find((item) => item.id === studentId) || students[1];
   const summary = buildWeeklySummary(student, questions);
   const knowledgeOptions = Array.from(new Set(questions.map((item) => item.knowledgePoint)));
@@ -97,6 +139,7 @@ export function WrongBookDemo() {
     (filters.status === "全部" || item.masteryStatus === filters.status) &&
     (filters.knowledgePoint === "全部" || item.knowledgePoint === filters.knowledgePoint)
   );
+  const todayQuestions = summary.priorityQuestions.slice(0, 3);
 
   function switchStudent(nextId: string) {
     setStudentId(nextId);
@@ -111,15 +154,20 @@ export function WrongBookDemo() {
   return (
     <AppShell title="错题本演示">
       <div className={styles.demoPage}>
-        <header className={styles.pageHeader}>
-          <div>
-            <span className={styles.eyebrow}>全高中物理化学错题管理</span>
-            <h2>从整理错题，到确认真正练会</h2>
-            <p>按学生、学科和掌握状态定位下一道最值得重做的题。</p>
+        <header className={styles.studentHero}>
+          <div className={styles.heroCopy}>
+            <span className={styles.eyebrow}>个人学生错题闭环演示</span>
+            <h2>{student.name}，今天只需要重做 {todayQuestions.length} 道题</h2>
+            <p>预计 12 分钟完成。练会不让孩子抄更多错题，而是每天告诉他最该重做哪几道，以及每道题真正错在哪里。</p>
+            <div className={styles.heroActions}>
+              <button type="button">拍照收错题</button>
+              <Link href="/weekly-report/demo">给家长看周复盘</Link>
+            </div>
           </div>
-          <div className={styles.headerActions}>
-            <Link className={styles.secondaryButton} href="/weekly-report/demo">家长周报</Link>
-            <Link className={styles.primaryButton} href="/">返回练会</Link>
+          <div className={styles.heroPanel} aria-label="今日任务概览">
+            <strong>今日任务</strong>
+            <span>{summary.dueCount} 道待重做</span>
+            <small>先做最有价值的题，不翻完整本错题。</small>
           </div>
         </header>
 
@@ -137,36 +185,92 @@ export function WrongBookDemo() {
           ))}
         </div>
 
-        <section className={styles.metricGrid} aria-label="本周概览">
-          <div className={styles.metric}><span>本周错题</span><strong>{summary.total}</strong><small>道</small></div>
-          <div className={[styles.metric, styles.amber].join(" ")}><span>今天待重做</span><strong>{summary.dueCount}</strong><small>道</small></div>
-          <div className={[styles.metric, styles.red].join(" ")}><span>仍未掌握</span><strong>{summary.unresolvedCount}</strong><small>道</small></div>
-          <div className={[styles.metric, styles.green].join(" ")}><span>当前掌握率</span><strong>{summary.masteryRate}</strong><small>%</small></div>
+        <section className={styles.intakeSection}>
+          <div className={styles.sectionHeading}>
+            <div><span className={styles.sectionIndex}>01</span><h3>各科错题上传后，AI 自动整理成可执行计划</h3></div>
+            <span>演示数据模拟真实流程</span>
+          </div>
+          <div className={styles.stepGrid}>
+            {intakeSteps.map((step, index) => (
+              <div className={styles.stepCard} key={step.title}>
+                <span>{String(index + 1).padStart(2, "0")}</span>
+                <strong>{step.title}</strong>
+                <p>{step.copy}</p>
+              </div>
+            ))}
+          </div>
         </section>
 
         <section className={styles.todaySection}>
           <div className={styles.sectionHeading}>
-            <div><span className={styles.sectionIndex}>01</span><h3>今天优先重做</h3></div>
+            <div><span className={styles.sectionIndex}>02</span><h3>今天重做这 3 道</h3></div>
             <span>{student.focus}</span>
           </div>
-          <div className={styles.priorityList}>
-            {summary.priorityQuestions.slice(0, 3).map((question, index) => (
-              <button className={styles.priorityRow} key={question.id} onClick={() => setSelected(question)} type="button">
-                <span className={styles.priorityNumber}>{index + 1}</span>
-                <span className={visualClass(question.visual, true)}>{visualLabels[question.visual]}</span>
-                <span className={styles.priorityCopy}>
-                  <strong>{question.title}</strong>
-                  <small>{question.knowledgePoint} · {question.mistakeTypes[0]}</small>
-                </span>
-                <span className={styles.dueLabel}>{question.nextReviewLabel}</span>
-              </button>
+          <div className={styles.dailyTaskGrid}>
+            {todayQuestions.map((question, index) => (
+              <article className={styles.dailyTask} key={question.id}>
+                <div className={styles.taskTopline}>
+                  <span className={styles.priorityNumber}>{index + 1}</span>
+                  <span className={visualClass(question.visual, true)}>{visualLabels[question.visual]}</span>
+                  <span className={statusClass(question.masteryStatus)}>{question.masteryStatus}</span>
+                </div>
+                <h4>{question.title}</h4>
+                <p>{question.excerpt}</p>
+                <dl>
+                  <div><dt>我的错误入口</dt><dd>{question.diagnosis}</dd></div>
+                  <div><dt>正确判断入口</dt><dd>{question.correction}</dd></div>
+                  <div><dt>下次防错提醒</dt><dd>先检查 {question.knowledgePoint}，再动手计算。</dd></div>
+                </dl>
+                <div className={styles.statusControl} aria-label="重做结果">
+                  {statuses.map((status) => (
+                    <button
+                      className={question.masteryStatus === status ? styles.statusSelected : ""}
+                      key={status}
+                      onClick={() => updateStatus(question.id, status)}
+                      type="button"
+                    >{status}</button>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className={styles.analysisSection}>
+          <div className={styles.sectionHeading}>
+            <div><span className={styles.sectionIndex}>03</span><h3>各科错题报告和解决计划</h3></div>
+            <span>不只保存题目，还要知道先补哪里</span>
+          </div>
+          <div className={styles.reportPreviewGrid}>
+            <SubjectReport subject="物理" questions={questions} />
+            <SubjectReport subject="化学" questions={questions} />
+            <div className={styles.planPanel}>
+              <strong>本周解决计划</strong>
+              <ul>
+                {summary.nextPlan.slice(0, 3).map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section className={styles.painSection}>
+          <div className={styles.sectionHeading}>
+            <div><span className={styles.sectionIndex}>04</span><h3>围绕真实错题本痛点做演示</h3></div>
+            <span>个人学生和家长视角</span>
+          </div>
+          <div className={styles.painTable}>
+            <div className={styles.painHeader}><strong>评论里的问题</strong><strong>真正需求</strong><strong>练会应该提供</strong></div>
+            {painRows.map(([problem, need, solution]) => (
+              <div className={styles.painRow} key={problem}>
+                <span>{problem}</span><span>{need}</span><span>{solution}</span>
+              </div>
             ))}
           </div>
         </section>
 
         <section className={styles.listSection}>
           <div className={styles.sectionHeading}>
-            <div><span className={styles.sectionIndex}>02</span><h3>错题清单</h3></div>
+            <div><span className={styles.sectionIndex}>05</span><h3>我的错题库</h3></div>
             <span>当前显示 {visibleQuestions.length} 道</span>
           </div>
           <div className={styles.filterBar}>
@@ -223,17 +327,7 @@ export function WrongBookDemo() {
                 </div>
                 <div className={styles.questionActions}>
                   <small>下次复习：{question.nextReviewLabel}</small>
-                  <div className={styles.statusControl} aria-label="掌握状态">
-                    {statuses.map((status) => (
-                      <button
-                        className={question.masteryStatus === status ? styles.statusSelected : ""}
-                        key={status}
-                        onClick={() => updateStatus(question.id, status)}
-                        type="button"
-                      >{status}</button>
-                    ))}
-                  </div>
-                  <button className={styles.textButton} onClick={() => setSelected(question)} type="button">查看诊断摘要</button>
+                  <button className={styles.textButton} onClick={() => setSelected(question)} type="button">查看错因入口</button>
                 </div>
               </article>
             ))}
@@ -249,7 +343,8 @@ export function WeeklyReportDemo() {
   const students = useMemo(() => demoWrongBookRepository.getStudents(), []);
   const [studentId, setStudentId] = useState(students[1].id);
   const student = students.find((item) => item.id === studentId) || students[1];
-  const summary = buildWeeklySummary(student, demoWrongBookRepository.getQuestions(student.id));
+  const questions = demoWrongBookRepository.getQuestions(student.id);
+  const summary = buildWeeklySummary(student, questions);
 
   return (
     <div className={styles.weeklyShell}>
@@ -262,16 +357,16 @@ export function WeeklyReportDemo() {
               {students.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.grade}</option>)}
             </select>
           </label>
-          <Link href={"/wrongbook/demo?studentId=" + studentId}>查看错题本</Link>
+          <Link href={"/wrongbook/demo?studentId=" + studentId}>查看今日错题</Link>
           <button onClick={() => window.print()} type="button">打印周报</button>
         </div>
 
         <article className={styles.reportPaper}>
           <header className={styles.reportHeader}>
             <div>
-              <span className={styles.eyebrow}>练会物化 · 本周学习反馈</span>
-              <h1>物理化学错题复盘周报</h1>
-              <p>把本周真正卡住的地方，变成下一周清晰的训练计划。</p>
+              <span className={styles.eyebrow}>练会物化 · 家长周复盘</span>
+              <h1>{student.name}本周错题解决报告</h1>
+              <p>家长不需要看技术过程，只需要知道孩子卡在哪里、下周先做什么。</p>
             </div>
             <div className={styles.reportStudent}>
               <strong>{student.name}</strong>
@@ -281,20 +376,20 @@ export function WeeklyReportDemo() {
           </header>
 
           <div className={styles.reportMetricGrid}>
-            <div><span>本周整理</span><strong>{summary.total} 道</strong></div>
+            <div><span>本周收录</span><strong>{summary.total} 道</strong></div>
             <div><span>已练会</span><strong>{summary.masteredCount} 道</strong></div>
-            <div><span>待巩固</span><strong>{summary.unresolvedCount} 道</strong></div>
-            <div><span>当前掌握率</span><strong>{summary.masteryRate}%</strong></div>
+            <div><span>还需巩固</span><strong>{summary.unresolvedCount} 道</strong></div>
+            <div><span>掌握率</span><strong>{summary.masteryRate}%</strong></div>
           </div>
 
           <section className={styles.reportSection}>
-            <div className={styles.reportSectionTitle}><span>01</span><h2>给家长的本周摘要</h2></div>
+            <div className={styles.reportSectionTitle}><span>01</span><h2>本周一句话结论</h2></div>
             <p className={styles.parentSummary}>{summary.parentSummary}</p>
           </section>
 
           <div className={styles.reportSplit}>
             <section className={styles.reportSection}>
-              <div className={styles.reportSectionTitle}><span>02</span><h2>高频错因</h2></div>
+              <div className={styles.reportSectionTitle}><span>02</span><h2>孩子主要错在哪里</h2></div>
               <ol className={styles.rankedList}>
                 {summary.topMistakes.map((item, index) => (
                   <li key={item.label}><span>{index + 1}</span><strong>{item.label}</strong><em>{item.count} 次</em></li>
@@ -302,47 +397,41 @@ export function WeeklyReportDemo() {
               </ol>
             </section>
             <section className={styles.reportSection}>
-              <div className={styles.reportSectionTitle}><span>03</span><h2>薄弱知识点</h2></div>
-              <ul className={styles.knowledgeList}>
-                {summary.weakKnowledgePoints.map((item) => (
-                  <li key={item.label}><strong>{item.label}</strong><span>{item.count} 道相关错题</span></li>
-                ))}
-              </ul>
+              <div className={styles.reportSectionTitle}><span>03</span><h2>各科薄弱点</h2></div>
+              <div className={styles.weeklySubjectCards}>
+                <SubjectReport subject="物理" questions={questions} />
+                <SubjectReport subject="化学" questions={questions} />
+              </div>
             </section>
           </div>
 
           <section className={styles.reportSection}>
-            <div className={styles.reportSectionTitle}><span>04</span><h2>本周重点重做题</h2></div>
+            <div className={styles.reportSectionTitle}><span>04</span><h2>下周只先解决这几件事</h2></div>
+            <ul className={styles.planList}>
+              {summary.nextPlan.map((item) => <li key={item}>{item}</li>)}
+            </ul>
+          </section>
+
+          <section className={styles.reportSection}>
+            <div className={styles.reportSectionTitle}><span>05</span><h2>最该重做的题</h2></div>
             <div className={styles.reportQuestionList}>
-              {summary.priorityQuestions.map((question, index) => (
+              {summary.priorityQuestions.slice(0, 5).map((question, index) => (
                 <div key={question.id}>
                   <span>{index + 1}</span>
-                  <div><strong>{question.title}</strong><p>{question.correction}</p></div>
+                  <div>
+                    <strong>{question.title}</strong>
+                    <p>错误入口：{question.diagnosis}</p>
+                    <p>正确入口：{question.correction}</p>
+                  </div>
                   <em>{question.nextReviewLabel}</em>
                 </div>
               ))}
             </div>
           </section>
 
-          <div className={styles.reportSplit}>
-            <section className={styles.reportSection}>
-              <div className={styles.reportSectionTitle}><span>05</span><h2>学科分布</h2></div>
-              <div className={styles.subjectDistribution}>
-                <div><strong>物理 {summary.physicsCount} 道</strong><span>重点看模型和过程</span></div>
-                <div><strong>化学 {summary.chemistryCount} 道</strong><span>重点看条件和关系</span></div>
-              </div>
-            </section>
-            <section className={styles.reportSection}>
-              <div className={styles.reportSectionTitle}><span>06</span><h2>下一周训练计划</h2></div>
-              <ul className={styles.planList}>
-                {summary.nextPlan.map((item) => <li key={item}>{item}</li>)}
-              </ul>
-            </section>
-          </div>
-
           <footer className={styles.reportFooter}>
-            <strong>建议：先重做，再看解析；能说出原错误入口，才算真正练会。</strong>
-            <span>本页为错题本销售演示数据</span>
+            <strong>建议：不要追求一次看完全部错题，先把本周最该重做的 3-5 道真正练会。</strong>
+            <span>本页为个人学生/家长错题本演示数据</span>
           </footer>
         </article>
       </main>
