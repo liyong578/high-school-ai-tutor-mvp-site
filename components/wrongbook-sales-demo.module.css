@@ -7,48 +7,73 @@
   width: 100%;
 }
 
-.pageHeader,
-.sectionHeading,
-.questionTopline,
-.headerActions,
-.dialogFooter,
-.reportActions,
-.reportHeader,
-.reportFooter {
-  align-items: center;
-  display: flex;
-  justify-content: space-between;
+.studentHero,
+.intakeSection,
+.todaySection,
+.analysisSection,
+.painSection,
+.listSection {
+  background: #fff;
+  border: 1px solid #dce3ec;
+  border-radius: 8px;
 }
 
-.pageHeader {
-  border-bottom: 1px solid #dce3ec;
-  gap: 20px;
-  padding: 4px 0 18px;
+.studentHero {
+  align-items: stretch;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  overflow: hidden;
+  padding: 22px;
 }
 
-.pageHeader h2 {
-  font-size: 28px;
-  letter-spacing: 0;
-  margin: 4px 0;
-}
-
-.pageHeader p,
-.reportHeader p {
-  color: #657085;
-  margin: 0;
+.heroCopy {
+  display: grid;
+  gap: 12px;
 }
 
 .eyebrow {
   color: #1769aa;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 900;
 }
 
-.headerActions {
-  flex: 0 0 auto;
-  gap: 8px;
+.heroCopy h2,
+.pageHeader h2 {
+  font-size: 30px;
+  letter-spacing: 0;
+  line-height: 1.25;
+  margin: 0;
 }
 
+.heroCopy p,
+.pageHeader p,
+.reportHeader p {
+  color: #657085;
+  line-height: 1.7;
+  margin: 0;
+}
+
+.heroActions,
+.headerActions,
+.dialogFooter,
+.reportActions,
+.reportHeader,
+.reportFooter,
+.sectionHeading,
+.questionTopline {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.heroActions {
+  gap: 10px;
+  justify-content: flex-start;
+}
+
+.heroActions button,
+.heroActions a,
 .primaryButton,
 .secondaryButton,
 .reportActions a,
@@ -58,20 +83,23 @@
   border-radius: 7px;
   display: inline-flex;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 900;
   justify-content: center;
   min-height: 40px;
   padding: 0 14px;
   text-decoration: none;
 }
 
+.heroActions button,
 .primaryButton,
 .reportActions button {
   background: #1557b0;
   border: 1px solid #1557b0;
   color: #fff;
+  cursor: pointer;
 }
 
+.heroActions a,
 .secondaryButton,
 .reportActions a,
 .dialogFooter a {
@@ -80,10 +108,48 @@
   color: #26364d;
 }
 
-.studentSwitch {
+.heroPanel {
+  background: #10253f;
+  border-radius: 8px;
+  color: #fff;
+  display: grid;
+  gap: 8px;
+  padding: 20px;
+}
+
+.heroPanel strong {
+  color: #a9d5ff;
+  font-size: 14px;
+}
+
+.heroPanel span {
+  font-size: 28px;
+  font-weight: 900;
+}
+
+.heroPanel small {
+  color: #d7e7f8;
+  line-height: 1.55;
+}
+
+.pageHeader {
   border-bottom: 1px solid #dce3ec;
+  gap: 20px;
+  padding: 4px 0 18px;
+}
+
+.headerActions {
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.studentSwitch {
+  background: #fff;
+  border: 1px solid #dce3ec;
+  border-radius: 8px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow: hidden;
 }
 
 .studentSwitch button {
@@ -112,52 +178,18 @@
   color: #1557b0;
 }
 
-.metricGrid {
-  display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.metric {
-  background: #fff;
-  border: 1px solid #dce3ec;
-  border-left: 4px solid #1557b0;
-  border-radius: 7px;
-  padding: 14px 16px;
-}
-
-.metric span {
-  color: #657085;
-  display: block;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.metric strong {
-  font-size: 28px;
-  line-height: 1.25;
-}
-
-.metric small {
-  color: #8490a2;
-  margin-left: 3px;
-}
-
-.metric.amber { border-left-color: #d48b13; }
-.metric.red { border-left-color: #cf4d55; }
-.metric.green { border-left-color: #249066; }
-
+.intakeSection,
 .todaySection,
+.analysisSection,
+.painSection,
 .listSection {
-  background: #fff;
-  border: 1px solid #dce3ec;
-  border-radius: 8px;
   padding: 16px;
 }
 
 .sectionHeading {
   border-bottom: 1px solid #e7ebf1;
-  margin-bottom: 12px;
+  gap: 12px;
+  margin-bottom: 14px;
   padding-bottom: 12px;
 }
 
@@ -168,7 +200,8 @@
   gap: 9px;
 }
 
-.sectionHeading h3 {
+.sectionHeading h3,
+.reportSectionTitle h2 {
   font-size: 18px;
   letter-spacing: 0;
   margin: 0;
@@ -177,7 +210,7 @@
 .sectionHeading > span {
   color: #657085;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .sectionIndex,
@@ -187,6 +220,7 @@
   border-radius: 5px;
   color: #1769aa;
   display: inline-flex;
+  flex: 0 0 auto;
   font-size: 12px;
   font-weight: 900;
   height: 26px;
@@ -194,59 +228,166 @@
   width: 30px;
 }
 
-.priorityList {
+.stepGrid,
+.dailyTaskGrid,
+.reportPreviewGrid {
   display: grid;
-  gap: 7px;
+  gap: 12px;
 }
 
-.priorityRow {
-  align-items: center;
+.stepGrid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.stepCard,
+.dailyTask,
+.subjectReport,
+.planPanel {
   background: #f8fafc;
-  border: 1px solid #e3e8ef;
-  border-radius: 7px;
-  color: inherit;
-  cursor: pointer;
+  border: 1px solid #e1e7ef;
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.stepCard {
+  display: grid;
+  gap: 8px;
+}
+
+.stepCard span {
+  color: #1769aa;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.stepCard strong,
+.subjectReport strong,
+.planPanel strong {
+  font-size: 16px;
+}
+
+.stepCard p,
+.subjectReport p,
+.planPanel li {
+  color: #556277;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.dailyTaskGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dailyTask {
+  background: #fff;
   display: grid;
   gap: 10px;
-  grid-template-columns: 28px 38px minmax(0, 1fr) auto;
-  padding: 9px 12px;
-  text-align: left;
 }
 
-.priorityRow:hover {
-  border-color: #9bbddd;
-  background: #f3f8fc;
+.taskTopline {
+  align-items: center;
+  display: flex;
+  gap: 8px;
 }
 
 .priorityNumber {
   color: #1557b0;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 900;
 }
 
-.priorityCopy {
+.dailyTask h4,
+.questionMain h4 {
+  font-size: 16px;
+  letter-spacing: 0;
+  margin: 0;
+}
+
+.dailyTask > p,
+.questionMain > p {
+  color: #59667a;
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.dailyTask dl {
   display: grid;
-  gap: 3px;
-  min-width: 0;
+  gap: 8px;
+  margin: 0;
 }
 
-.priorityCopy strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.dailyTask dl div {
+  border-top: 1px solid #e7ebf1;
+  padding-top: 8px;
 }
 
-.priorityCopy small {
-  color: #657085;
-}
-
-.dueLabel {
-  background: #fff3dc;
-  border-radius: 5px;
-  color: #9a5d00;
+.dailyTask dt {
+  color: #26364d;
   font-size: 12px;
-  font-weight: 800;
-  padding: 5px 7px;
+  font-weight: 900;
+}
+
+.dailyTask dd {
+  color: #4f5e72;
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 4px 0 0;
+}
+
+.reportPreviewGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.subjectReport {
+  display: grid;
+  gap: 8px;
+}
+
+.subjectReport > div {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.subjectReport small {
+  color: #657085;
+  line-height: 1.55;
+}
+
+.planPanel ul,
+.planList {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding-left: 18px;
+}
+
+.painTable {
+  border: 1px solid #e1e7ef;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.painHeader,
+.painRow {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr 1fr 1.35fr;
+}
+
+.painHeader {
+  background: #f1f6fb;
+  color: #26364d;
+  padding: 12px 14px;
+}
+
+.painRow {
+  border-top: 1px solid #e7ebf1;
+  color: #44536a;
+  line-height: 1.55;
+  padding: 12px 14px;
 }
 
 .filterBar {
@@ -315,7 +456,7 @@
   border-bottom: 1px solid #e7ebf1;
   display: grid;
   gap: 14px;
-  grid-template-columns: 64px minmax(0, 1fr) 250px;
+  grid-template-columns: 64px minmax(0, 1fr) 170px;
   min-width: 0;
   padding: 14px 0;
 }
@@ -374,19 +515,6 @@
 
 .physics { background: #eaf3fb; color: #1769aa; }
 .chemistry { background: #e9f5ef; color: #247653; }
-
-.questionMain h4 {
-  font-size: 16px;
-  letter-spacing: 0;
-  margin: 7px 0 5px;
-}
-
-.questionMain > p {
-  color: #59667a;
-  font-size: 14px;
-  line-height: 1.55;
-  margin: 0;
-}
 
 .metaLine {
   display: flex;
@@ -618,12 +746,6 @@
   padding: 18px 0;
 }
 
-.reportSectionTitle h2 {
-  font-size: 17px;
-  letter-spacing: 0;
-  margin: 0;
-}
-
 .parentSummary {
   color: #344359;
   font-size: 15px;
@@ -638,8 +760,7 @@
 }
 
 .rankedList,
-.knowledgeList,
-.planList {
+.knowledgeList {
   list-style: none;
   margin: 12px 0 0;
   padding: 0;
@@ -676,13 +797,19 @@
   font-style: normal;
 }
 
+.weeklySubjectCards {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
 .reportQuestionList {
   display: grid;
   margin-top: 12px;
 }
 
 .reportQuestionList > div {
-  align-items: center;
+  align-items: start;
   border-bottom: 1px solid #e7ebf1;
   display: grid;
   gap: 10px;
@@ -734,18 +861,6 @@
   font-size: 12px;
 }
 
-.planList {
-  color: #3c4b60;
-  display: grid;
-  gap: 8px;
-  line-height: 1.55;
-  padding-left: 18px;
-}
-
-.planList li {
-  list-style: disc;
-}
-
 .reportFooter {
   color: #4e5c70;
   gap: 16px;
@@ -757,18 +872,40 @@
   font-size: 12px;
 }
 
+@media (max-width: 900px) {
+  .studentHero,
+  .stepGrid,
+  .dailyTaskGrid,
+  .reportPreviewGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .heroPanel {
+    min-height: 140px;
+  }
+}
+
 @media (max-width: 760px) {
-  .pageHeader {
-    align-items: flex-start;
+  .studentHero {
+    padding: 18px;
+  }
+
+  .heroCopy h2,
+  .reportHeader h1 {
+    font-size: 25px;
+  }
+
+  .heroActions,
+  .headerActions,
+  .sectionHeading {
+    align-items: stretch;
     flex-direction: column;
   }
 
-  .headerActions {
-    width: 100%;
-  }
-
+  .heroActions a,
+  .heroActions button,
   .headerActions a {
-    flex: 1;
+    width: 100%;
   }
 
   .studentSwitch button {
@@ -777,8 +914,9 @@
     gap: 2px;
   }
 
-  .metricGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .painHeader,
+  .painRow {
+    grid-template-columns: 1fr;
   }
 
   .filterBar {
@@ -829,10 +967,6 @@
     flex-direction: column;
   }
 
-  .reportHeader h1 {
-    font-size: 25px;
-  }
-
   .reportStudent {
     border-left: 0;
     border-top: 1px solid #d7dee7;
@@ -865,39 +999,17 @@
 }
 
 @media (max-width: 390px) {
-  .pageHeader h2 {
-    font-size: 24px;
-  }
-
   .studentSwitch button {
     font-size: 12px;
     padding: 9px 4px;
   }
 
-  .metric {
-    padding: 12px;
-  }
-
-  .metric strong {
-    font-size: 24px;
-  }
-
+  .intakeSection,
   .todaySection,
+  .analysisSection,
+  .painSection,
   .listSection {
     padding: 12px;
-  }
-
-  .priorityRow {
-    grid-template-columns: 24px 34px minmax(0, 1fr);
-    padding: 8px;
-  }
-
-  .priorityRow .dueLabel {
-    display: none;
-  }
-
-  .visualCompact {
-    width: 34px;
   }
 
   .filterBar {
