@@ -32,6 +32,21 @@ const intakeSteps = [
   { title: "生成解决计划", copy: "每天只推最该重做的 3 道题，并自动安排下次复习。" }
 ];
 
+const aiResultRows = [
+  ["识别题目", "含电表的动态电路，滑片移动后判断电表示数变化"],
+  ["自动归类", "物理 · 闭合电路欧姆定律 · 电路连接关系误读"],
+  ["错误入口", "先看局部支路电流，忽略总电阻和路端电压的变化顺序"],
+  ["正确入口", "总电阻 -> 总电流 -> 路端电压 -> 支路电流"],
+  ["复习安排", "今天重做，若仍不会则明天继续出现，已练会后 14 天抽查" ]
+];
+
+const parentActionRows = [
+  ["不要做", "不要让孩子一次翻完整本错题，也不要只追问答案对不对。"],
+  ["先做", "让孩子先完成本周最该重做的 3-5 道题。"],
+  ["怎么问", "问他这题当时错在哪里，下次看到什么条件要警觉。"],
+  ["看结果", "看未掌握是否减少、同类错因是否反复出现。" ]
+];
+
 const painRows = [
   ["没时间整理，拖到考试前", "降低记录成本", "拍照即收录，不要求抄题"],
   ["看错题不是看答案，是看思路", "找到错误入口", "错因标签、错误思路、正确路径"],
@@ -201,9 +216,31 @@ export function WrongBookDemo() {
           </div>
         </section>
 
+        <section className={styles.aiResultSection}>
+          <div className={styles.sectionHeading}>
+            <div><span className={styles.sectionIndex}>02</span><h3>上传一张题后，整理结果应该长这样</h3></div>
+            <span>减少人工抄写和人工分类</span>
+          </div>
+          <div className={styles.aiResultGrid}>
+            <div className={styles.captureCard}>
+              <span>拍照原题</span>
+              <strong>含电表的动态电路</strong>
+              <p>学生只需要拍照上传，题干、图形信息和自己的卡住点进入错题库。</p>
+            </div>
+            <div className={styles.analysisCard}>
+              {aiResultRows.map(([label, value]) => (
+                <div className={styles.aiResultRow} key={label}>
+                  <strong>{label}</strong>
+                  <span>{value}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
         <section className={styles.todaySection}>
           <div className={styles.sectionHeading}>
-            <div><span className={styles.sectionIndex}>02</span><h3>今天重做这 3 道</h3></div>
+            <div><span className={styles.sectionIndex}>03</span><h3>今天重做这 3 道</h3></div>
             <span>{student.focus}</span>
           </div>
           <div className={styles.dailyTaskGrid}>
@@ -238,7 +275,7 @@ export function WrongBookDemo() {
 
         <section className={styles.analysisSection}>
           <div className={styles.sectionHeading}>
-            <div><span className={styles.sectionIndex}>03</span><h3>各科错题报告和解决计划</h3></div>
+            <div><span className={styles.sectionIndex}>04</span><h3>各科错题报告和解决计划</h3></div>
             <span>不只保存题目，还要知道先补哪里</span>
           </div>
           <div className={styles.reportPreviewGrid}>
@@ -255,7 +292,7 @@ export function WrongBookDemo() {
 
         <section className={styles.painSection}>
           <div className={styles.sectionHeading}>
-            <div><span className={styles.sectionIndex}>04</span><h3>围绕真实错题本痛点做演示</h3></div>
+            <div><span className={styles.sectionIndex}>05</span><h3>围绕真实错题本痛点做演示</h3></div>
             <span>个人学生和家长视角</span>
           </div>
           <div className={styles.painTable}>
@@ -270,7 +307,7 @@ export function WrongBookDemo() {
 
         <section className={styles.listSection}>
           <div className={styles.sectionHeading}>
-            <div><span className={styles.sectionIndex}>05</span><h3>我的错题库</h3></div>
+            <div><span className={styles.sectionIndex}>06</span><h3>我的错题库</h3></div>
             <span>当前显示 {visibleQuestions.length} 道</span>
           </div>
           <div className={styles.filterBar}>
@@ -413,7 +450,19 @@ export function WeeklyReportDemo() {
           </section>
 
           <section className={styles.reportSection}>
-            <div className={styles.reportSectionTitle}><span>05</span><h2>最该重做的题</h2></div>
+            <div className={styles.reportSectionTitle}><span>05</span><h2>家长这周怎么帮</h2></div>
+            <div className={styles.parentActionGrid}>
+              {parentActionRows.map(([label, copy]) => (
+                <div key={label}>
+                  <strong>{label}</strong>
+                  <p>{copy}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className={styles.reportSection}>
+            <div className={styles.reportSectionTitle}><span>06</span><h2>最该重做的题</h2></div>
             <div className={styles.reportQuestionList}>
               {summary.priorityQuestions.slice(0, 5).map((question, index) => (
                 <div key={question.id}>
