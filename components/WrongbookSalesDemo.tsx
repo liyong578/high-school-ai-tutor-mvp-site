@@ -162,7 +162,7 @@ export function WrongBookDemo() {
             <p>预计 12 分钟完成。练会不让孩子抄更多错题，而是每天告诉他最该重做哪几道，以及每道题真正错在哪里。</p>
             <div className={styles.heroActions}>
               <button type="button">拍照收错题</button>
-              <Link href="/weekly-report/demo">给家长看周复盘</Link>
+              <Link href="/weekly-report/demo">周复盘</Link>
             </div>
           </div>
           <div className={styles.heroPanel} aria-label="今日任务概览">
