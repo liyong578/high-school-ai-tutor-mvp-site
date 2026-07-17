@@ -47,14 +47,6 @@ const parentActionRows = [
   ["看结果", "看未掌握是否减少、同类错因是否反复出现。" ]
 ];
 
-const painRows = [
-  ["没时间整理，拖到考试前", "降低记录成本", "拍照即收录，不要求抄题"],
-  ["看错题不是看答案，是看思路", "找到错误入口", "错因标签、错误思路、正确路径"],
-  ["每科很多本，不知道怎么看", "自动归类和筛选", "按科目、知识点、错因、掌握状态整理"],
-  ["周末统一收录本周错题", "固定复盘节奏", "每周错题清单和周复盘报告"],
-  ["纸质本空间有限、不方便翻", "随时检索与打印", "手机错题库、A4周报、考前清单"],
-  ["错题很多，复习不过来", "告诉学生先复习什么", "本周最该重做的 3-5 题" ]
-];
 
 function visualClass(visual: QuestionVisual, compact = false) {
   return [
@@ -156,12 +148,6 @@ export function WrongBookDemo() {
   );
   const todayQuestions = summary.priorityQuestions.slice(0, 3);
 
-  function switchStudent(nextId: string) {
-    setStudentId(nextId);
-    setQuestions(demoWrongBookRepository.getQuestions(nextId));
-    setFilters({ subject: "全部", status: "全部", knowledgePoint: "全部" });
-  }
-
   function updateStatus(questionId: string, status: MasteryStatus) {
     setQuestions((current) => demoWrongBookRepository.updateMasteryStatus(current, questionId, status));
   }
@@ -186,19 +172,6 @@ export function WrongBookDemo() {
           </div>
         </header>
 
-        <div className={styles.studentSwitch}>
-          {students.map((item) => (
-            <button
-              className={item.id === studentId ? styles.studentActive : ""}
-              key={item.id}
-              onClick={() => switchStudent(item.id)}
-              type="button"
-            >
-              <strong>{item.name}</strong>
-              <span>{item.grade}</span>
-            </button>
-          ))}
-        </div>
 
         <section className={styles.intakeSection}>
           <div className={styles.sectionHeading}>
@@ -290,20 +263,6 @@ export function WrongBookDemo() {
           </div>
         </section>
 
-        <section className={styles.painSection}>
-          <div className={styles.sectionHeading}>
-            <div><span className={styles.sectionIndex}>05</span><h3>围绕真实错题本痛点做演示</h3></div>
-            <span>个人学生和家长视角</span>
-          </div>
-          <div className={styles.painTable}>
-            <div className={styles.painHeader}><strong>评论里的问题</strong><strong>真正需求</strong><strong>练会应该提供</strong></div>
-            {painRows.map(([problem, need, solution]) => (
-              <div className={styles.painRow} key={problem}>
-                <span>{problem}</span><span>{need}</span><span>{solution}</span>
-              </div>
-            ))}
-          </div>
-        </section>
 
         <section className={styles.listSection}>
           <div className={styles.sectionHeading}>
