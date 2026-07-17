@@ -40,11 +40,11 @@ const aiResultRows = [
   ["复习安排", "今天重做，若仍不会则明天继续出现，已练会后 14 天抽查" ]
 ];
 
-const parentActionRows = [
-  ["不要做", "不要让孩子一次翻完整本错题，也不要只追问答案对不对。"],
-  ["先做", "让孩子先完成本周最该重做的 3-5 道题。"],
-  ["怎么问", "问他这题当时错在哪里，下次看到什么条件要警觉。"],
-  ["看结果", "看未掌握是否减少、同类错因是否反复出现。" ]
+const studentReviewRows = [
+  ["先回忆", "先说出这题当时错在哪里，不急着直接看答案。"],
+  ["再重做", "优先完成本周最该重做的 3-5 道题。"],
+  ["对照路径", "对照错误入口和正确判断入口，找出思路在哪一步分岔。"],
+  ["留防错提醒", "记住下次看到什么条件要警觉，之后按计划再次抽查。"]
 ];
 
 
@@ -409,9 +409,9 @@ export function WeeklyReportDemo() {
           </section>
 
           <section className={styles.reportSection}>
-            <div className={styles.reportSectionTitle}><span>05</span><h2>家长这周怎么帮</h2></div>
+            <div className={styles.reportSectionTitle}><span>05</span><h2>学生这周怎么复盘</h2></div>
             <div className={styles.parentActionGrid}>
-              {parentActionRows.map(([label, copy]) => (
+              {studentReviewRows.map(([label, copy]) => (
                 <div key={label}>
                   <strong>{label}</strong>
                   <p>{copy}</p>
